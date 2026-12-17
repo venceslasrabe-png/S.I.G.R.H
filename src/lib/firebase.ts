@@ -1,6 +1,6 @@
 import { FirebaseApp, getApps, initializeApp } from 'firebase/app';
 import { Auth, getAuth } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { doc, Firestore, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
@@ -14,6 +14,14 @@ export function getSecondaryAuth(): Auth {
     ? existingApp
     : initializeApp(firebaseConfig, 'collaborator-provisioner');
   return getAuth(secondaryApp);
+}
+
+export function getSecondaryDb(): Firestore {
+  const existingApp = getApps().find((a) => a.name === 'collaborator-provisioner');
+  const secondaryApp: FirebaseApp = existingApp
+    ? existingApp
+    : initializeApp(firebaseConfig, 'collaborator-provisioner');
+  return getFirestore(secondaryApp, firebaseConfig.firestoreDatabaseId);
 }
 
 // Validation de connexion Firestore au démarrage

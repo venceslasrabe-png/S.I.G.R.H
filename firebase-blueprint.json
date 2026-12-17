@@ -366,6 +366,10 @@
           "type": "string",
           "maxLength": 180
         },
+        "photoDataUrl": {
+          "type": "string",
+          "maxLength": 90000
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -473,6 +477,10 @@
         "statut": {
           "type": "string",
           "enum": ["Actif", "En congé", "Suspendu", "Sorti"]
+        },
+        "photoDataUrl": {
+          "type": "string",
+          "maxLength": 90000
         },
         "updatedAt": {
           "type": "string",

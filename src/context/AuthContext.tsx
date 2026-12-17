@@ -9,7 +9,7 @@ interface AuthContextValue {
   session: SessionContext | null;
   loadingSession: boolean;
   authError: string | null;
-  setSessionDirect: (session: SessionContext) => void;
+  setSessionDirect: (session: SessionContext | null) => void;
   refreshSession: () => Promise<void>;
   logout: () => Promise<void>;
   clearAuthError: () => void;
@@ -58,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [fetchSessionForUser]);
 
-  const setSessionDirect = useCallback((next: SessionContext) => {
+  const setSessionDirect = useCallback((next: SessionContext | null) => {
     setSession(next);
     setAuthError(null);
     setLoadingSession(false);

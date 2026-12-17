@@ -245,6 +245,7 @@ export function RecrutementModule({ onOpenDepartementsSettings }: RecrutementMod
         adresse: '',
         numeroCnss: '',
         personneContactUrgence: '',
+        photoDataUrl: '',
         salaireBase: Math.max(0, Math.round(convSalaireBase)),
         indemniteLogement: 0,
         indemniteTransport: 25000,

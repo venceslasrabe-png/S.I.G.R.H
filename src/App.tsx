@@ -4,6 +4,7 @@ import { AuditModule } from './components/AuditModule';
 import { AuthScreen } from './components/AuthScreen';
 import { CaisseModule } from './components/CaisseModule';
 import { CongesModule } from './components/CongesModule';
+import { CreateCompanyPanel } from './components/CreateCompanyPanel';
 import { DashboardModule } from './components/DashboardModule';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FormationsEvaluationsModule } from './components/FormationsEvaluationsModule';
@@ -17,18 +18,31 @@ import { TiersModule } from './components/TiersModule';
 import { UsersModule } from './components/UsersModule';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { isPlatformCreatorEmail } from './services/authService';
 import { ModuleId, ROLE_PERMISSIONS } from './types';
 
 function WorkspaceRouter() {
   const { authReady, firebaseUser, session, loadingSession } = useAuth();
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
+  const [createCompanyActive, setCreateCompanyActive] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<'general' | 'departements'>('general');
 
+  const isPlatformCreator = Boolean(
+    session &&
+      firebaseUser &&
+      isPlatformCreatorEmail(session.utilisateur.email) &&
+      isPlatformCreatorEmail(firebaseUser.email)
+  );
+
   useEffect(() => {
-    if (!session) return;
+    if (!session) {
+      setCreateCompanyActive(false);
+      return;
+    }
     const role = session.utilisateur.role;
     if (role === 'guerite') {
       setActiveModule('guerite');
+      setCreateCompanyActive(false);
       return;
     }
     const perms = ROLE_PERMISSIONS[role];
@@ -38,6 +52,7 @@ function WorkspaceRouter() {
   }, [session, activeModule]);
 
   const handleSelectModule = (id: ModuleId) => {
+    setCreateCompanyActive(false);
     if (id === 'parametres') {
       setSettingsInitialTab('general');
     }
@@ -45,8 +60,14 @@ function WorkspaceRouter() {
   };
 
   const openDepartementsSettings = () => {
+    setCreateCompanyActive(false);
     setSettingsInitialTab('departements');
     setActiveModule('parametres');
+  };
+
+  const openCreateCompany = () => {
+    if (!isPlatformCreator) return;
+    setCreateCompanyActive(true);
   };
 
   if (!authReady || loadingSession) {
@@ -62,6 +83,14 @@ function WorkspaceRouter() {
   }
 
   const renderModule = () => {
+    if (createCompanyActive && isPlatformCreator) {
+      return (
+        <div className="max-w-xl">
+          <CreateCompanyPanel hasExistingSession />
+        </div>
+      );
+    }
+
     switch (activeModule) {
       case 'dashboard':
         return <DashboardModule onNavigate={handleSelectModule} />;
@@ -95,7 +124,12 @@ function WorkspaceRouter() {
   };
 
   return (
-    <AppShell activeModule={activeModule} onSelectModule={handleSelectModule}>
+    <AppShell
+      activeModule={activeModule}
+      createCompanyActive={createCompanyActive && isPlatformCreator}
+      onSelectModule={handleSelectModule}
+      onOpenCreateCompany={isPlatformCreator ? openCreateCompany : undefined}
+    >
       {renderModule()}
     </AppShell>
   );

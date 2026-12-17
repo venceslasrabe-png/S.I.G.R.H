@@ -22,6 +22,7 @@ import {
 } from '../services/gueriteService';
 import { exportToCsv, generateGueritePdf } from '../services/pdfService';
 import { BRAND_COLORS, GUERITE_CATEGORIE_STYLE } from '../lib/colorCodes';
+import { EmployeeAvatar } from './EmployeeAvatar';
 import {
   AnnuaireGueriteItem,
   CategoriePassage,
@@ -134,6 +135,12 @@ export function GueriteModule() {
     () => surSite.filter((p) => isAfterClosingTime(p, closingTime)),
     [surSite, closingTime]
   );
+
+  const annuaireById = useMemo(() => {
+    const map = new Map<string, AnnuaireGueriteItem>();
+    annuaire.forEach((a) => map.set(a.salarieId, a));
+    return map;
+  }, [annuaire]);
 
   const filteredAnnuaire = useMemo(() => {
     const q = salarieSearch.trim().toLowerCase();
@@ -510,13 +517,20 @@ export function GueriteModule() {
 
               {selectedSalarie ? (
                 <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-emerald-900 dark:text-emerald-200">
-                      {selectedSalarie.nomComplet}
-                    </p>
-                    <p className="text-xs text-emerald-700 dark:text-emerald-400 font-mono">
-                      {selectedSalarie.matricule} · {selectedSalarie.poste} ({selectedSalarie.departement})
-                    </p>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <EmployeeAvatar
+                      photoDataUrl={selectedSalarie.photoDataUrl}
+                      nomComplet={selectedSalarie.nomComplet}
+                      size="lg"
+                    />
+                    <div className="min-w-0">
+                      <p className="font-semibold text-emerald-900 dark:text-emerald-200 truncate">
+                        {selectedSalarie.nomComplet}
+                      </p>
+                      <p className="text-xs text-emerald-700 dark:text-emerald-400 font-mono truncate">
+                        {selectedSalarie.matricule} · {selectedSalarie.poste} ({selectedSalarie.departement})
+                      </p>
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -536,15 +550,22 @@ export function GueriteModule() {
                         key={s.salarieId}
                         type="button"
                         onClick={() => setSelectedSalarie(s)}
-                        className="w-full min-h-[52px] px-4 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between gap-2"
+                        className="w-full min-h-[56px] px-4 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between gap-3"
                       >
-                        <div>
-                          <p className="text-sm font-medium">{s.nomComplet}</p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
-                            {s.matricule} · {s.departement}
-                          </p>
+                        <div className="flex items-center gap-3 min-w-0">
+                          <EmployeeAvatar
+                            photoDataUrl={s.photoDataUrl}
+                            nomComplet={s.nomComplet}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium truncate">{s.nomComplet}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                              {s.matricule} · {s.departement}
+                            </p>
+                          </div>
                         </div>
-                        <span className="text-xs font-medium text-[#1f4e93] dark:text-blue-300">
+                        <span className="text-xs font-medium text-[#1f4e93] dark:text-blue-300 shrink-0">
                           Choisir
                         </span>
                       </button>
@@ -717,6 +738,10 @@ export function GueriteModule() {
             ) : (
               filteredSurSite.map((p) => {
                 const lateAfterClose = isAfterClosingTime(p, closingTime);
+                const empPhoto =
+                  p.categorie === 'Salarié' && p.salarieId
+                    ? annuaireById.get(p.salarieId)?.photoDataUrl
+                    : undefined;
                 return (
                   <div
                     key={p.id}
@@ -726,20 +751,29 @@ export function GueriteModule() {
                         : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
                     }`}
                   >
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-base text-slate-900 dark:text-white">
-                          {p.nom}
-                        </span>
-                        <span className={`text-xs font-semibold ${GUERITE_CATEGORIE_STYLE[p.categorie].labelText}`}>
-                          · {p.categorie}
-                        </span>
-                        {p.numeroBadge && (
-                          <span className="text-xs font-mono text-slate-600 dark:text-slate-300">
-                            · Badge {p.numeroBadge}
+                    <div className="flex items-start gap-3 min-w-0">
+                      {p.categorie === 'Salarié' && (
+                        <EmployeeAvatar
+                          photoDataUrl={empPhoto}
+                          nomComplet={p.nom}
+                          size="md"
+                          className="mt-0.5"
+                        />
+                      )}
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-base text-slate-900 dark:text-white">
+                            {p.nom}
                           </span>
-                        )}
-                      </div>
+                          <span className={`text-xs font-semibold ${GUERITE_CATEGORIE_STYLE[p.categorie].labelText}`}>
+                            · {p.categorie}
+                          </span>
+                          {p.numeroBadge && (
+                            <span className="text-xs font-mono text-slate-600 dark:text-slate-300">
+                              · Badge {p.numeroBadge}
+                            </span>
+                          )}
+                        </div>
                       <p className="text-xs text-slate-600 dark:text-slate-300">
                         {[
                           p.societe,
@@ -753,6 +787,7 @@ export function GueriteModule() {
                         Entrée : {formatDateFR(p.dateJour)} à {formatTimeFR(p.heureEntree)}
                         {lateAfterClose ? ' · Toujours présent après fermeture' : ''}
                       </p>
+                    </div>
                     </div>
 
                     {canEntryExit && (

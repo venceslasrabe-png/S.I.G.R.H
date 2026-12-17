@@ -90,6 +90,7 @@ export interface SalarieFormPayload {
   adresse: string;
   numeroCnss: string;
   personneContactUrgence: string;
+  photoDataUrl: string;
   salaireBase: number;
   indemniteLogement: number;
   indemniteTransport: number;
@@ -131,6 +132,7 @@ export async function saveSalarie(params: {
     adresse: form.adresse.trim(),
     numeroCnss: form.numeroCnss.trim(),
     personneContactUrgence: form.personneContactUrgence.trim(),
+    photoDataUrl: form.photoDataUrl.trim(),
     updatedAt: now,
   };
 
@@ -154,6 +156,7 @@ export async function saveSalarie(params: {
     poste: salarieFields.poste,
     departement: salarieFields.departement,
     statut: salarieFields.statut,
+    photoDataUrl: salarieFields.photoDataUrl,
     updatedAt: now,
   };
 

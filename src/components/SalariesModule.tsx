@@ -5,6 +5,7 @@ import {
   Edit2,
   Eye,
   FileText,
+  ImagePlus,
   Plus,
   Search,
   Trash2,
@@ -12,9 +13,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { BRAND_COLORS, STATUT_SALARIE_COLOR } from '../lib/colorCodes';
+import { resizeAvatarFileToDataUrl } from '../lib/imageUtils';
 import { listDepartements } from '../services/departementService';
 import { generateAttestationTravailPdf, generateSalariesListPdf } from '../services/pdfService';
 import { deleteSalarie, listSalaries, SalarieFormPayload, saveSalarie } from '../services/salarieService';
+import { EmployeeAvatar } from './EmployeeAvatar';
 import {
   Departement,
   formatDateFR,
@@ -54,6 +57,7 @@ function createEmptyForm(nextMatricule: string, defaultDepartement = ''): Salari
     adresse: '',
     numeroCnss: '',
     personneContactUrgence: '',
+    photoDataUrl: '',
     salaireBase: 150000,
     indemniteLogement: 0,
     indemniteTransport: 25000,
@@ -88,6 +92,7 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
   const [formOpen, setFormOpen] = useState(false);
   const [formTab, setFormTab] = useState<'admin' | 'remuneration'>('admin');
   const [form, setForm] = useState<SalarieFormPayload>(() => createEmptyForm('MAT-001'));
+  const [photoProcessing, setPhotoProcessing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -218,6 +223,7 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
       adresse: sal.adresse || '',
       numeroCnss: sal.numeroCnss || '',
       personneContactUrgence: sal.personneContactUrgence || '',
+      photoDataUrl: sal.photoDataUrl || '',
       salaireBase: sal.remuneration?.salaireBase ?? 0,
       indemniteLogement: sal.remuneration?.indemniteLogement ?? 0,
       indemniteTransport: sal.remuneration?.indemniteTransport ?? 0,
@@ -230,6 +236,22 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
     setFormTab('admin');
     setFormError(null);
     setFormOpen(true);
+  };
+
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setFormError(null);
+    setPhotoProcessing(true);
+    try {
+      const resized = await resizeAvatarFileToDataUrl(file);
+      setForm((f) => ({ ...f, photoDataUrl: resized }));
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Impossible de traiter la photo.');
+    } finally {
+      setPhotoProcessing(false);
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -538,15 +560,23 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
                   : 0;
                 return (
                   <div key={sal.id} className="p-4 space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-mono text-slate-500">{sal.matricule}</p>
-                        <p className="font-semibold text-sm text-slate-900 dark:text-white truncate">
-                          {sal.prenoms} {sal.nom}
-                        </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                          {sal.poste} · {sal.departement}
-                        </p>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <EmployeeAvatar
+                          photoDataUrl={sal.photoDataUrl}
+                          nom={sal.nom}
+                          prenoms={sal.prenoms}
+                          size="md"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-mono text-slate-500">{sal.matricule}</p>
+                          <p className="font-semibold text-sm text-slate-900 dark:text-white truncate">
+                            {sal.prenoms} {sal.nom}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {sal.poste} · {sal.departement}
+                          </p>
+                        </div>
                       </div>
                       <span className={`text-xs font-semibold shrink-0 ${STATUT_SALARIE_COLOR[sal.statut]}`}>
                         {sal.statut}
@@ -633,11 +663,21 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
                           {sal.matricule}
                         </td>
                         <td className="py-3 px-4">
-                          <div className="font-medium text-slate-900 dark:text-slate-100">
-                            {sal.prenoms} {sal.nom}
-                          </div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400">
-                            {sal.telephone || sal.email || '—'}
+                          <div className="flex items-center gap-3">
+                            <EmployeeAvatar
+                              photoDataUrl={sal.photoDataUrl}
+                              nom={sal.nom}
+                              prenoms={sal.prenoms}
+                              size="sm"
+                            />
+                            <div className="min-w-0">
+                              <div className="font-medium text-slate-900 dark:text-slate-100 truncate">
+                                {sal.prenoms} {sal.nom}
+                              </div>
+                              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                                {sal.telephone || sal.email || '—'}
+                              </div>
+                            </div>
                           </div>
                         </td>
                         <td className="py-3 px-4">
@@ -712,25 +752,33 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
           <div className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-5">
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
-              <div>
-                <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                  {selected.matricule} ·{' '}
-                  <span className={`font-sans font-semibold ${STATUT_SALARIE_COLOR[selected.statut]}`}>
-                    {selected.statut}
-                  </span>
-                </p>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white mt-0.5">
-                  {selected.prenoms} {selected.nom}
-                </h3>
-                <p className="text-sm text-slate-600 dark:text-slate-300">
-                  {selected.poste} · {selected.departement}
-                </p>
+              <div className="flex items-center gap-4 min-w-0">
+                <EmployeeAvatar
+                  photoDataUrl={selected.photoDataUrl}
+                  nom={selected.nom}
+                  prenoms={selected.prenoms}
+                  size="xl"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                    {selected.matricule} ·{' '}
+                    <span className={`font-sans font-semibold ${STATUT_SALARIE_COLOR[selected.statut]}`}>
+                      {selected.statut}
+                    </span>
+                  </p>
+                  <h3 className="text-lg font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+                    {selected.prenoms} {selected.nom}
+                  </h3>
+                  <p className="text-sm text-slate-600 dark:text-slate-300 truncate">
+                    {selected.poste} · {selected.departement}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelected(null)}
                 aria-label="Fermer"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -896,7 +944,55 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
               )}
 
               {formTab === 'admin' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-4">
+                  {/* Bloc Photo de profil */}
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                    <EmployeeAvatar
+                      photoDataUrl={form.photoDataUrl}
+                      nom={form.nom}
+                      prenoms={form.prenoms}
+                      size="xl"
+                    />
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <p className="text-sm font-medium text-slate-900 dark:text-white">
+                        Photo de profil du salarié
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Affichée sur la fiche RH, dans l’annuaire et à la guérite (PNG, JPG ou WebP, recadrage carré automatique).
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <label className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer">
+                          <ImagePlus className="w-4 h-4 text-[#275195] dark:text-blue-400" />
+                          <span>
+                            {photoProcessing
+                              ? 'Traitement...'
+                              : form.photoDataUrl
+                                ? 'Changer la photo'
+                                : 'Importer une photo'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            onChange={(e) => void handlePhotoChange(e)}
+                            disabled={photoProcessing}
+                            className="sr-only"
+                          />
+                        </label>
+                        {form.photoDataUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setForm((f) => ({ ...f, photoDataUrl: '' }))}
+                            className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Retirer</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="block text-xs font-medium">Matricule *</label>
                     <input
@@ -1130,6 +1226,7 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
                         className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                       />
                     </div>
+                  </div>
                   </div>
                 </div>
               ) : (

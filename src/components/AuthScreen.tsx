@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Building2,
@@ -8,38 +8,29 @@ import {
   Lock,
   Mail,
   Moon,
-  Phone,
   ShieldCheck,
   Sun,
-  User,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import {
+  isPlatformCreatorEmail,
   loginWithEmail,
-  registerCompanyAndAdmin,
+  loginWithGoogle,
   sendPasswordReset,
   translateAuthError,
 } from '../services/authService';
+import { CreateCompanyPanel } from './CreateCompanyPanel';
 
 type AuthMode = 'login' | 'register' | 'reset';
 
-const SECTEURS = [
-  'Commerce & Distribution',
-  'Services & Conseil',
-  'BTP & Immobilier',
-  'Industrie & Transformation',
-  'Transport & Logistique',
-  'Agroalimentaire',
-  'Santé & Pharmacie',
-  'Autre',
-];
-
 export function AuthScreen() {
   const { theme, toggleTheme } = useTheme();
-  const { authError, clearAuthError, setSessionDirect } = useAuth();
+  const { firebaseUser, authError, clearAuthError, setSessionDirect } = useAuth();
 
-  const [mode, setMode] = useState<AuthMode>('login');
+  const isCreatorSignedIn = Boolean(firebaseUser && isPlatformCreatorEmail(firebaseUser.email));
+
+  const [mode, setMode] = useState<AuthMode>(isCreatorSignedIn ? 'register' : 'login');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [resetSentMsg, setResetSentMsg] = useState<string | null>(null);
@@ -52,19 +43,18 @@ export function AuthScreen() {
   // Formulaire réinitialisation
   const [resetEmail, setResetEmail] = useState('');
 
-  // Formulaire inscription entreprise
-  const [entrepriseNom, setEntrepriseNom] = useState('');
-  const [secteur, setSecteur] = useState(SECTEURS[0]);
-  const [telephone, setTelephone] = useState('');
-  const [adminNom, setAdminNom] = useState('');
-  const [regEmail, setRegEmail] = useState('');
-  const [regPassword, setRegPassword] = useState('');
-  const [regPasswordConfirm, setRegPasswordConfirm] = useState('');
-  const [includeDemoData, setIncludeDemoData] = useState(true);
+  useEffect(() => {
+    if (isCreatorSignedIn) {
+      setMode('register');
+    } else if (mode === 'register') {
+      setMode('login');
+    }
+  }, [isCreatorSignedIn, mode]);
 
   const displayedError = errorMsg || authError;
 
   const switchMode = (next: AuthMode) => {
+    if (next === 'register' && !isCreatorSignedIn) return;
     setMode(next);
     setErrorMsg(null);
     setResetSentMsg(null);
@@ -87,7 +77,29 @@ export function AuthScreen() {
     setSubmitting(true);
     try {
       const session = await loginWithEmail(loginEmail, loginPassword);
-      setSessionDirect(session);
+      if (session) {
+        setSessionDirect(session);
+      } else {
+        setMode('register');
+      }
+    } catch (err) {
+      setErrorMsg(translateAuthError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    setErrorMsg(null);
+    clearAuthError();
+    setSubmitting(true);
+    try {
+      const session = await loginWithGoogle();
+      if (session) {
+        setSessionDirect(session);
+      } else {
+        setMode('register');
+      }
     } catch (err) {
       setErrorMsg(translateAuthError(err));
     } finally {
@@ -119,50 +131,7 @@ export function AuthScreen() {
     }
   };
 
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    clearAuthError();
-
-    if (entrepriseNom.trim().length < 2) {
-      setErrorMsg('Le nom de l’entreprise doit contenir au moins 2 caractères.');
-      return;
-    }
-    if (adminNom.trim().length < 2) {
-      setErrorMsg('Veuillez saisir le nom complet de l’administrateur.');
-      return;
-    }
-    if (!regEmail.trim().includes('@')) {
-      setErrorMsg('Veuillez saisir une adresse e-mail professionnelle valide.');
-      return;
-    }
-    if (regPassword.length < 6) {
-      setErrorMsg('Le mot de passe doit comporter au moins 6 caractères.');
-      return;
-    }
-    if (regPassword !== regPasswordConfirm) {
-      setErrorMsg('Les deux mots de passe ne correspondent pas.');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const session = await registerCompanyAndAdmin({
-        entrepriseNom,
-        secteur,
-        telephone,
-        adminNom,
-        email: regEmail,
-        password: regPassword,
-        includeDemoData,
-      });
-      setSessionDirect(session);
-    } catch (err) {
-      setErrorMsg(translateAuthError(err));
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const typedCreatorEmail = isPlatformCreatorEmail(loginEmail);
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row">
@@ -226,10 +195,10 @@ export function AuthScreen() {
         </div>
       </div>
 
-      {/* Panneau droit : connexion / création d'entreprise / réinitialisation */}
+      {/* Panneau droit : connexion / création d'entreprise (créateur uniquement) / réinitialisation */}
       <div className="flex-1 flex items-center justify-center p-4 sm:p-8 lg:p-10">
         <div className="w-full max-w-md space-y-5">
-          {mode !== 'reset' && (
+          {mode !== 'reset' && isCreatorSignedIn && (
             <div className="flex p-1 bg-slate-200/70 dark:bg-slate-800/80 rounded-lg">
               <button
                 type="button"
@@ -273,79 +242,120 @@ export function AuthScreen() {
           )}
 
           {mode === 'login' && (
-            <form onSubmit={handleLogin} className="space-y-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6">
+            <div className="space-y-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6">
               <div>
                 <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
                   Accéder à votre espace
                 </h2>
                 <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  Connectez-vous avec les identifiants fournis lors de l’inscription ou par votre administrateur.
+                  Connectez-vous avec votre compte Google ou les identifiants fournis par votre administrateur.
                 </p>
               </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="login-email" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-                  Adresse e-mail
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="login-email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="nom@entreprise.com"
-                    className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="login-password" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-                    Mot de passe
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => switchMode('reset')}
-                    className="text-xs font-medium text-[#275195] dark:text-blue-400 hover:underline py-1"
-                  >
-                    Mot de passe oublié ?
-                  </button>
-                </div>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="login-password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    required
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full min-h-[44px] pl-10 pr-11 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
               <button
-                type="submit"
+                type="button"
                 disabled={submitting}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-[#275195] hover:bg-[#1c3e75] dark:bg-[#3664b0] dark:hover:bg-[#4677c7] disabled:opacity-60 text-white font-medium text-sm transition-colors"
+                onClick={() => void handleGoogleLogin()}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 text-slate-800 dark:text-slate-100 font-medium text-sm inline-flex items-center justify-center gap-2.5 transition-colors"
               >
-                {submitting ? 'Connexion en cours...' : 'Se connecter'}
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                  />
+                </svg>
+                <span>Se connecter avec Google (sans mot de passe)</span>
               </button>
-            </form>
+
+              <div className="relative flex items-center py-1">
+                <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+                <span className="shrink-0 mx-3 text-xs text-slate-400">ou par e-mail</span>
+                <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+              </div>
+
+              <form onSubmit={handleLogin} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label htmlFor="login-email" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                    Adresse e-mail
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="login-email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)}
+                      placeholder="nom@entreprise.com"
+                      className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
+                    />
+                  </div>
+                </div>
+
+                {typedCreatorEmail && (
+                  <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 text-xs text-[#1c355e] dark:text-blue-200">
+                    Compte créateur reconnu : utilisez le bouton <strong>« Se connecter avec Google »</strong> ci-dessus pour accéder directement sans mot de passe à votre espace et à la rubrique <em>Créer une entreprise</em>.
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="login-password" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                      Mot de passe
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => switchMode('reset')}
+                      className="text-xs font-medium text-[#275195] dark:text-blue-400 hover:underline py-1"
+                    >
+                      Mot de passe oublié ?
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="login-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      required
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full min-h-[44px] pl-10 pr-11 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-[#275195] hover:bg-[#1c3e75] dark:bg-[#3664b0] dark:hover:bg-[#4677c7] disabled:opacity-60 text-white font-medium text-sm transition-colors"
+                >
+                  {submitting ? 'Connexion en cours...' : 'Se connecter'}
+                </button>
+              </form>
+            </div>
           )}
 
           {mode === 'reset' && (
@@ -397,165 +407,8 @@ export function AuthScreen() {
             </form>
           )}
 
-          {mode === 'register' && (
-            <form onSubmit={handleRegister} className="space-y-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6">
-              <div>
-                <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
-                  Inscrire votre entreprise
-                </h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  Créez votre espace isolé et le compte Administrateur principal.
-                </p>
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="reg-company" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-                  Raison sociale / Nom de l’entreprise *
-                </label>
-                <div className="relative">
-                  <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="reg-company"
-                    type="text"
-                    required
-                    value={entrepriseNom}
-                    onChange={(e) => setEntrepriseNom(e.target.value)}
-                    placeholder="Ex. Sahel Distribution SARL"
-                    className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label htmlFor="reg-sector" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-                    Secteur d’activité
-                  </label>
-                  <select
-                    id="reg-sector"
-                    value={secteur}
-                    onChange={(e) => setSecteur(e.target.value)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
-                  >
-                    {SECTEURS.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="reg-phone" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-                    Téléphone
-                  </label>
-                  <div className="relative">
-                    <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="reg-phone"
-                      type="tel"
-                      value={telephone}
-                      onChange={(e) => setTelephone(e.target.value)}
-                      placeholder="+225 07..."
-                      className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="reg-admin" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-                  Nom complet de l’administrateur *
-                </label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="reg-admin"
-                    type="text"
-                    required
-                    value={adminNom}
-                    onChange={(e) => setAdminNom(e.target.value)}
-                    placeholder="Ex. Amadou Koné"
-                    className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="reg-email" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-                  E-mail administrateur *
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="reg-email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    value={regEmail}
-                    onChange={(e) => setRegEmail(e.target.value)}
-                    placeholder="admin@entreprise.com"
-                    className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label htmlFor="reg-pass" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-                    Mot de passe *
-                  </label>
-                  <input
-                    id="reg-pass"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    required
-                    minLength={6}
-                    value={regPassword}
-                    onChange={(e) => setRegPassword(e.target.value)}
-                    placeholder="6 car. min."
-                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="reg-pass-confirm" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-                    Confirmation *
-                  </label>
-                  <input
-                    id="reg-pass-confirm"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    required
-                    minLength={6}
-                    value={regPasswordConfirm}
-                    onChange={(e) => setRegPasswordConfirm(e.target.value)}
-                    placeholder="Répéter"
-                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
-                  />
-                </div>
-              </div>
-
-              <label className="flex items-start gap-3 p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 cursor-pointer min-h-[44px]">
-                <input
-                  type="checkbox"
-                  checked={includeDemoData}
-                  onChange={(e) => setIncludeDemoData(e.target.checked)}
-                  className="mt-1 w-4 h-4 accent-[#275195]"
-                />
-                <span className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Inclure des données de démonstration facultatives (5 fiches salariés fictives avec rémunérations en FCFA).
-                </span>
-              </label>
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-[#275195] hover:bg-[#1c3e75] dark:bg-[#3664b0] dark:hover:bg-[#4677c7] disabled:opacity-60 text-white font-medium text-sm transition-colors"
-              >
-                {submitting ? 'Création de l’espace...' : 'Créer l’espace entreprise'}
-              </button>
-            </form>
+          {mode === 'register' && isCreatorSignedIn && (
+            <CreateCompanyPanel hasExistingSession={false} />
           )}
         </div>
       </div>

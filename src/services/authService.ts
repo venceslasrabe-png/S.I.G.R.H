@@ -1,14 +1,17 @@
 import {
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   updateProfile,
 } from 'firebase/auth';
 import {
   collection,
   doc,
+  Firestore,
   getDoc,
   getDocs,
   limit,
@@ -22,6 +25,7 @@ import {
   db,
   FIREBASE_PROJECT_ID,
   getSecondaryAuth,
+  getSecondaryDb,
   handleFirestoreError,
   OperationType,
 } from '../lib/firebase';
@@ -33,6 +37,12 @@ import {
   UtilisateurEntreprise,
 } from '../types';
 import { addAuditToBatch, generateSafeId } from './auditService';
+
+export const PLATFORM_CREATOR_EMAIL = 'venceslasrabe@gmail.com';
+
+export function isPlatformCreatorEmail(email?: string | null): boolean {
+  return (email || '').trim().toLowerCase() === PLATFORM_CREATOR_EMAIL;
+}
 
 export interface SessionContext {
   utilisateur: UtilisateurEntreprise;
@@ -56,8 +66,14 @@ export function translateAuthError(error: unknown): string {
       return 'Trop de tentatives infructueuses. Patientez quelques instants avant de réessayer.';
     case 'auth/network-request-failed':
       return 'Erreur réseau : vérifiez votre connexion Internet.';
+    case 'auth/popup-closed-by-user':
+      return 'La fenêtre de connexion Google a été fermée avant la fin de l’opération.';
+    case 'auth/popup-blocked':
+      return 'La fenêtre contextuelle Google a été bloquée par le navigateur. Autorisez les pop-ups pour ce site.';
+    case 'auth/account-exists-with-different-credential':
+      return 'Un compte existe déjà avec cette adresse e-mail via une autre méthode de connexion.';
     case 'auth/operation-not-allowed':
-      return `La connexion par e-mail et mot de passe doit être activée dans la console Firebase du projet (${FIREBASE_PROJECT_ID} → Authentication → Sign-in method → Adresse e-mail/Mot de passe).`;
+      return `Cette méthode de connexion doit être activée dans la console Firebase du projet (${FIREBASE_PROJECT_ID} → Authentication → Sign-in method).`;
     default:
       if (error instanceof Error && error.message) {
         return error.message;
@@ -129,42 +145,113 @@ export async function loadUserSession(uid: string): Promise<SessionContext | nul
   };
 }
 
-export async function loginWithEmail(email: string, password: string): Promise<SessionContext> {
+export async function loginWithEmail(email: string, password: string): Promise<SessionContext | null> {
   const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
   const session = await loadUserSession(cred.user.uid);
   if (!session) {
+    if (isPlatformCreatorEmail(cred.user.email)) {
+      return null;
+    }
     await signOut(auth);
     throw new Error('Aucun espace entreprise associé à ce compte.');
   }
   return session;
 }
 
+export async function loginWithGoogle(): Promise<SessionContext | null> {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const cred = await signInWithPopup(auth, provider);
+  const session = await loadUserSession(cred.user.uid);
+  if (!session) {
+    if (isPlatformCreatorEmail(cred.user.email)) {
+      return null;
+    }
+    await signOut(auth);
+    throw new Error(
+      'Aucun espace entreprise associé à ce compte. Demandez votre accès à votre administrateur.'
+    );
+  }
+  return session;
+}
+
+export async function resendVerificationEmail(): Promise<void> {
+  if (!auth.currentUser) {
+    throw new Error('Aucun compte connecté.');
+  }
+  await sendEmailVerification(auth.currentUser);
+}
+
 export interface RegisterCompanyInput {
+  targetMode: 'self' | 'client';
   entrepriseNom: string;
   secteur: string;
   telephone: string;
   adminNom: string;
-  email: string;
-  password: string;
+  email?: string;
+  password?: string;
   includeDemoData: boolean;
 }
 
-export async function registerCompanyAndAdmin(input: RegisterCompanyInput): Promise<SessionContext> {
-  const cred = await createUserWithEmailAndPassword(auth, input.email.trim(), input.password);
-  const uid = cred.user.uid;
-  const adminNom = input.adminNom.trim();
-  const entrepriseNom = input.entrepriseNom.trim();
-  const email = input.email.trim().toLowerCase();
+export interface RegisterCompanyResult {
+  session: SessionContext | null;
+  entrepriseId: string;
+  entrepriseNom: string;
+  adminEmail: string;
+}
 
-  await updateProfile(cred.user, { displayName: adminNom });
-  try {
-    await sendEmailVerification(cred.user);
-  } catch {
-    // Non bloquant si l'envoi de vérification échoue
+export async function registerCompanyAsCreator(
+  input: RegisterCompanyInput
+): Promise<RegisterCompanyResult> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isPlatformCreatorEmail(currentUser.email)) {
+    throw new Error(
+      `Seul le compte créateur (${PLATFORM_CREATOR_EMAIL}) est autorisé à créer une entreprise.`
+    );
+  }
+  if (!currentUser.emailVerified) {
+    throw new Error(
+      'Veuillez vous connecter via Google (vérification immédiate) ou valider votre adresse e-mail avant de créer une entreprise.'
+    );
   }
 
+  const adminNom = input.adminNom.trim();
+  const entrepriseNom = input.entrepriseNom.trim();
   const entrepriseId = makeCompanySlug(entrepriseNom);
   const now = serverTimestamp();
+
+  let targetUid = currentUser.uid;
+  let targetEmail = PLATFORM_CREATOR_EMAIL;
+  let batch2Db: Firestore = db;
+  let createdWithSecondary = false;
+
+  if (input.targetMode === 'client') {
+    const cleanClientEmail = (input.email || '').trim().toLowerCase();
+    const clientPassword = input.password || '';
+    if (!cleanClientEmail.includes('@')) {
+      throw new Error('Veuillez saisir une adresse e-mail valide pour l’administrateur.');
+    }
+    if (clientPassword.length < 6) {
+      throw new Error('Le mot de passe provisoire doit comporter au moins 6 caractères.');
+    }
+    const secondaryAuth = getSecondaryAuth();
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, cleanClientEmail, clientPassword);
+    targetUid = cred.user.uid;
+    targetEmail = cleanClientEmail;
+    createdWithSecondary = true;
+    try {
+      await updateProfile(cred.user, { displayName: adminNom });
+    } catch {
+      // Non bloquant
+    }
+    batch2Db = getSecondaryDb();
+  } else if (!currentUser.displayName && adminNom) {
+    try {
+      await updateProfile(currentUser, { displayName: adminNom });
+    } catch {
+      // Non bloquant
+    }
+  }
 
   const entrepriseDoc: Omit<Entreprise, 'createdAt' | 'updatedAt'> & {
     createdAt: ReturnType<typeof serverTimestamp>;
@@ -175,23 +262,23 @@ export async function registerCompanyAndAdmin(input: RegisterCompanyInput): Prom
     secteur: input.secteur.trim(),
     adresse: '',
     telephone: input.telephone.trim(),
-    email,
+    email: targetEmail,
     ifu: '',
     rccm: '',
     devise: 'FCFA',
-    ownerId: uid,
-    ownerEmail: email,
+    ownerId: targetUid,
+    ownerEmail: targetEmail,
     parametres: DEFAULT_PARAMETRES,
     createdAt: now,
     updatedAt: now,
   };
 
   const userPayload = {
-    uid,
+    uid: targetUid,
     entrepriseId,
     role: 'admin' as UserRole,
     nom: adminNom,
-    email,
+    email: targetEmail,
     actif: true,
     createdAt: now,
     updatedAt: now,
@@ -199,20 +286,25 @@ export async function registerCompanyAndAdmin(input: RegisterCompanyInput): Prom
 
   const batch1 = writeBatch(db);
   batch1.set(doc(db, 'entreprises', entrepriseId), entrepriseDoc);
-  batch1.set(doc(db, 'entreprises', entrepriseId, 'utilisateurs', uid), userPayload);
-  batch1.set(doc(db, 'users', uid), userPayload);
+  batch1.set(doc(db, 'entreprises', entrepriseId, 'utilisateurs', targetUid), userPayload);
+  batch1.set(doc(db, 'users', targetUid), userPayload);
 
   try {
     await batch1.commit();
   } catch (error) {
+    if (createdWithSecondary) {
+      await signOut(getSecondaryAuth()).catch(() => {});
+    }
     handleFirestoreError(error, OperationType.WRITE, `entreprises/${entrepriseId}`);
   }
 
   // Lot 2 : audit initial + données de démonstration facultatives (5 salariés fictifs)
-  const batch2 = writeBatch(db);
-  addAuditToBatch(batch2, {
+  const batch2 = writeBatch(batch2Db);
+  const auditId = generateSafeId('aud');
+  batch2.set(doc(batch2Db, 'entreprises', entrepriseId, 'audit', auditId), {
+    id: auditId,
     entrepriseId,
-    acteurUid: uid,
+    acteurUid: targetUid,
     acteurNom: adminNom,
     acteurRole: 'admin',
     action: 'CREATION',
@@ -220,6 +312,7 @@ export async function registerCompanyAndAdmin(input: RegisterCompanyInput): Prom
     cibleId: entrepriseId,
     cibleLabel: entrepriseNom,
     details: 'Création initiale de l’espace entreprise et du compte administrateur.',
+    createdAt: serverTimestamp(),
   });
 
   if (input.includeDemoData) {
@@ -323,7 +416,7 @@ export async function registerCompanyAndAdmin(input: RegisterCompanyInput): Prom
       }
     });
     demoDeptSet.forEach((deptId, deptNom) => {
-      batch2.set(doc(db, 'entreprises', entrepriseId, 'departements', deptId), {
+      batch2.set(doc(batch2Db, 'entreprises', entrepriseId, 'departements', deptId), {
         id: deptId,
         entrepriseId,
         nom: deptNom,
@@ -336,7 +429,7 @@ export async function registerCompanyAndAdmin(input: RegisterCompanyInput): Prom
 
     for (const emp of demoEmployees) {
       const salId = generateSafeId('sal');
-      batch2.set(doc(db, 'entreprises', entrepriseId, 'salaries', salId), {
+      batch2.set(doc(batch2Db, 'entreprises', entrepriseId, 'salaries', salId), {
         id: salId,
         entrepriseId,
         matricule: emp.matricule,
@@ -356,7 +449,7 @@ export async function registerCompanyAndAdmin(input: RegisterCompanyInput): Prom
         createdAt: now,
         updatedAt: now,
       });
-      batch2.set(doc(db, 'entreprises', entrepriseId, 'salaries_remuneration', salId), {
+      batch2.set(doc(batch2Db, 'entreprises', entrepriseId, 'salaries_remuneration', salId), {
         salarieId: salId,
         entrepriseId,
         salaireBase: emp.salaireBase,
@@ -368,7 +461,7 @@ export async function registerCompanyAndAdmin(input: RegisterCompanyInput): Prom
         createdAt: now,
         updatedAt: now,
       });
-      batch2.set(doc(db, 'entreprises', entrepriseId, 'annuaire_guerite', salId), {
+      batch2.set(doc(batch2Db, 'entreprises', entrepriseId, 'annuaire_guerite', salId), {
         salarieId: salId,
         entrepriseId,
         matricule: emp.matricule,
@@ -384,14 +477,32 @@ export async function registerCompanyAndAdmin(input: RegisterCompanyInput): Prom
   try {
     await batch2.commit();
   } catch (error) {
+    if (createdWithSecondary) {
+      await signOut(getSecondaryAuth()).catch(() => {});
+    }
     handleFirestoreError(error, OperationType.WRITE, `entreprises/${entrepriseId}/audit`);
   }
 
-  const session = await loadUserSession(uid);
+  if (createdWithSecondary) {
+    await signOut(getSecondaryAuth()).catch(() => {});
+    return {
+      session: null,
+      entrepriseId,
+      entrepriseNom,
+      adminEmail: targetEmail,
+    };
+  }
+
+  const session = await loadUserSession(targetUid);
   if (!session) {
     throw new Error('Impossible de charger l’espace entreprise nouvellement créé.');
   }
-  return session;
+  return {
+    session,
+    entrepriseId,
+    entrepriseNom,
+    adminEmail: targetEmail,
+  };
 }
 
 export async function logoutUser(): Promise<void> {

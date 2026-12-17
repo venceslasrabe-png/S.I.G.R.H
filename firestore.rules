@@ -64,6 +64,13 @@ service cloud.firestore {
       return hasRole(entrepriseId, ['admin']);
     }
 
+    function isPlatformCreator() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email == 'venceslasrabe@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
     // -------------------------------------------------------------------------
     // 2. Validateurs de schéma stricts (Anti-Update-Gap & Anti-Shadow-Field)
     // -------------------------------------------------------------------------
@@ -148,7 +155,7 @@ service cloud.firestore {
           'id', 'entrepriseId', 'matricule', 'nom', 'prenoms', 'sexe',
           'dateNaissance', 'lieuNaissance', 'nationalite', 'situationMatrimoniale', 'nombreEnfants',
           'poste', 'departement', 'typeContrat', 'dateEmbauche', 'dateFinContrat', 'statut',
-          'telephone', 'email', 'adresse', 'numeroCnss', 'personneContactUrgence',
+          'telephone', 'email', 'adresse', 'numeroCnss', 'personneContactUrgence', 'photoDataUrl',
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.id) && data.id == salarieId
@@ -173,6 +180,8 @@ service cloud.firestore {
         && isOptString(data, 'adresse', 250)
         && isOptString(data, 'numeroCnss', 50)
         && isOptString(data, 'personneContactUrgence', 180)
+        && isOptString(data, 'photoDataUrl', 90000)
+        && (!('photoDataUrl' in data) || data.photoDataUrl == '' || data.photoDataUrl.matches('^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$'))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -204,7 +213,7 @@ service cloud.firestore {
 
     function isValidAnnuaireGuerite(data, salarieId, entrepriseId) {
       return data.keys().hasAll(['salarieId', 'entrepriseId', 'matricule', 'nomComplet', 'poste', 'departement', 'statut', 'updatedAt'])
-        && data.keys().hasOnly(['salarieId', 'entrepriseId', 'matricule', 'nomComplet', 'poste', 'departement', 'statut', 'updatedAt'])
+        && data.keys().hasOnly(['salarieId', 'entrepriseId', 'matricule', 'nomComplet', 'poste', 'departement', 'statut', 'photoDataUrl', 'updatedAt'])
         && isValidId(data.salarieId) && data.salarieId == salarieId
         && isValidId(data.entrepriseId) && data.entrepriseId == entrepriseId
         && data.matricule is string && data.matricule.size() >= 2 && data.matricule.size() <= 32
@@ -212,6 +221,8 @@ service cloud.firestore {
         && data.poste is string && data.poste.size() >= 2 && data.poste.size() <= 120
         && data.departement is string && data.departement.size() >= 2 && data.departement.size() <= 100
         && data.statut in ['Actif', 'En congé', 'Suspendu', 'Sorti']
+        && isOptString(data, 'photoDataUrl', 90000)
+        && (!('photoDataUrl' in data) || data.photoDataUrl == '' || data.photoDataUrl.matches('^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$'))
         && data.updatedAt is timestamp;
     }
 
@@ -245,11 +256,12 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (
-            request.auth.uid == userId
+            isPlatformCreator()
             && incoming().role == 'admin'
             && incoming().actif == true
             && existsAfter(/databases/$(database)/documents/entreprises/$(incoming().entrepriseId))
-            && getAfter(/databases/$(database)/documents/entreprises/$(incoming().entrepriseId)).data.ownerId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/entreprises/$(incoming().entrepriseId)).data.ownerId == userId
+            && existsAfter(/databases/$(database)/documents/entreprises/$(incoming().entrepriseId)/utilisateurs/$(userId))
           )
           ||
           (
@@ -282,15 +294,14 @@ service cloud.firestore {
         && isValidId(entrepriseId)
         && isActiveMember(entrepriseId);
 
-      allow create: if isSignedIn()
+      allow create: if isPlatformCreator()
         && isValidId(entrepriseId)
         && isValidEntreprise(incoming(), entrepriseId)
-        && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && existsAfter(/databases/$(database)/documents/entreprises/$(entrepriseId)/utilisateurs/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/entreprises/$(entrepriseId)/utilisateurs/$(request.auth.uid)).data.role == 'admin'
-        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid));
+        && existsAfter(/databases/$(database)/documents/entreprises/$(entrepriseId)/utilisateurs/$(incoming().ownerId))
+        && getAfter(/databases/$(database)/documents/entreprises/$(entrepriseId)/utilisateurs/$(incoming().ownerId)).data.role == 'admin'
+        && existsAfter(/databases/$(database)/documents/users/$(incoming().ownerId));
 
       allow update: if isSignedIn()
         && isValidId(entrepriseId)
@@ -330,11 +341,12 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             (
-              request.auth.uid == userId
+              isPlatformCreator()
               && incoming().role == 'admin'
               && incoming().actif == true
               && existsAfter(/databases/$(database)/documents/entreprises/$(entrepriseId))
-              && getAfter(/databases/$(database)/documents/entreprises/$(entrepriseId)).data.ownerId == request.auth.uid
+              && getAfter(/databases/$(database)/documents/entreprises/$(entrepriseId)).data.ownerId == userId
+              && existsAfter(/databases/$(database)/documents/users/$(userId))
             )
             ||
             (
@@ -411,7 +423,7 @@ service cloud.firestore {
             'matricule', 'nom', 'prenoms', 'sexe', 'dateNaissance', 'lieuNaissance',
             'nationalite', 'situationMatrimoniale', 'nombreEnfants', 'poste', 'departement',
             'typeContrat', 'dateEmbauche', 'dateFinContrat', 'statut', 'telephone',
-            'email', 'adresse', 'numeroCnss', 'personneContactUrgence', 'updatedAt'
+            'email', 'adresse', 'numeroCnss', 'personneContactUrgence', 'photoDataUrl', 'updatedAt'
           ]);
 
         allow delete: if isSignedIn()

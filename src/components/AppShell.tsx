@@ -11,6 +11,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  PlusCircle,
   Settings,
   Shield,
   Sun,
@@ -22,6 +23,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { BRAND_COLORS, ROLE_COLOR_CLASSES } from '../lib/colorCodes';
+import { isPlatformCreatorEmail } from '../services/authService';
 import { ModuleId, ROLE_META, ROLE_PERMISSIONS } from '../types';
 import { CompanyLogo } from './CompanyLogo';
 
@@ -51,12 +53,20 @@ export const NAV_ITEMS: NavItemConfig[] = [
 
 interface AppShellProps {
   activeModule: ModuleId;
+  createCompanyActive?: boolean;
   onSelectModule: (id: ModuleId) => void;
+  onOpenCreateCompany?: () => void;
   children: React.ReactNode;
 }
 
-export function AppShell({ activeModule, onSelectModule, children }: AppShellProps) {
-  const { session, logout } = useAuth();
+export function AppShell({
+  activeModule,
+  createCompanyActive = false,
+  onSelectModule,
+  onOpenCreateCompany,
+  children,
+}: AppShellProps) {
+  const { firebaseUser, session, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -65,6 +75,8 @@ export function AppShell({ activeModule, onSelectModule, children }: AppShellPro
   const { utilisateur, entreprise } = session;
   const roleMeta = ROLE_META[utilisateur.role];
   const permissions = ROLE_PERMISSIONS[utilisateur.role];
+  const canCreateCompany =
+    isPlatformCreatorEmail(utilisateur.email) && isPlatformCreatorEmail(firebaseUser?.email);
 
   const allowedNavItems = NAV_ITEMS.filter((item) => permissions[item.id] !== 'none');
   const activeItem = NAV_ITEMS.find((item) => item.id === activeModule) || allowedNavItems[0];
@@ -148,7 +160,7 @@ export function AppShell({ activeModule, onSelectModule, children }: AppShellPro
         <nav className="flex-1 overflow-y-auto p-3 space-y-1" aria-label="Navigation principale">
           {allowedNavItems.map((item) => {
             const Icon = item.icon;
-            const isActive = activeModule === item.id;
+            const isActive = !createCompanyActive && activeModule === item.id;
             return (
               <button
                 key={item.id}
@@ -172,6 +184,26 @@ export function AppShell({ activeModule, onSelectModule, children }: AppShellPro
               </button>
             );
           })}
+
+          {canCreateCompany && onOpenCreateCompany && (
+            <div className="pt-2 mt-2 border-t border-white/10">
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenCreateCompany();
+                  setMobileMenuOpen(false);
+                }}
+                className={`w-full min-h-[42px] px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-2.5 transition-colors text-left ${
+                  createCompanyActive
+                    ? BRAND_COLORS.sidebarActiveNav
+                    : BRAND_COLORS.sidebarInactiveNav
+                }`}
+              >
+                <PlusCircle className="w-4 h-4 shrink-0 opacity-90" />
+                <span className="truncate">Créer une entreprise</span>
+              </button>
+            </div>
+          )}
         </nav>
 
         <div className="p-3.5 border-t border-white/10 space-y-2.5">
@@ -234,7 +266,7 @@ export function AppShell({ activeModule, onSelectModule, children }: AppShellPro
             <nav className="flex-1 overflow-y-auto p-3 space-y-1">
               {allowedNavItems.map((item) => {
                 const Icon = item.icon;
-                const isActive = activeModule === item.id;
+                const isActive = !createCompanyActive && activeModule === item.id;
                 return (
                   <button
                     key={item.id}
@@ -256,6 +288,26 @@ export function AppShell({ activeModule, onSelectModule, children }: AppShellPro
                   </button>
                 );
               })}
+
+              {canCreateCompany && onOpenCreateCompany && (
+                <div className="pt-2 mt-2 border-t border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenCreateCompany();
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full min-h-[44px] px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-3 text-left ${
+                      createCompanyActive
+                        ? BRAND_COLORS.sidebarActiveNav
+                        : BRAND_COLORS.sidebarInactiveNav
+                    }`}
+                  >
+                    <PlusCircle className="w-4 h-4 shrink-0" />
+                    <span className="truncate">Créer une entreprise</span>
+                  </button>
+                </div>
+              )}
             </nav>
             <div className="p-4 border-t border-white/10 space-y-2.5">
               <div className="text-xs text-blue-200/80">
@@ -302,7 +354,7 @@ export function AppShell({ activeModule, onSelectModule, children }: AppShellPro
                 /
               </span>
               <h1 className="font-semibold text-slate-900 dark:text-white truncate">
-                {activeItem?.label}
+                {createCompanyActive ? 'Créer une entreprise' : activeItem?.label}
               </h1>
             </div>
           </div>

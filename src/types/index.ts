@@ -295,6 +295,7 @@ export interface Salarie {
   adresse?: string;
   numeroCnss?: string;
   personneContactUrgence?: string;
+  photoDataUrl?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -327,6 +328,7 @@ export interface AnnuaireGueriteItem {
   poste: string;
   departement: string;
   statut: StatutSalarie;
+  photoDataUrl?: string;
 }
 
 // -----------------------------------------------------------------------------
