@@ -102,7 +102,12 @@ export function AppShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <img
+              src="/assets/aistudio/SIGRH_logo_fond_sombre_5ce4d962.png"
+              alt="S.I.G.R.H"
+              className="hidden sm:block h-7 w-auto object-contain mr-1"
+            />
             <button
               type="button"
               onClick={toggleTheme}
@@ -141,17 +146,21 @@ export function AppShell({
     <div className={`min-h-screen overflow-x-hidden ${BRAND_COLORS.canvasBg} text-slate-900 dark:text-slate-100 flex`}>
       {/* Barre latérale Desktop — Bleu Marine fidèle au modèle */}
       <aside className={`hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 ${BRAND_COLORS.sidebarBg} border-r border-[#162b4d] dark:border-slate-800`}>
-        <div className="px-5 py-4 border-b border-white/10 flex items-center gap-3">
-          <CompanyLogo
-            logoDataUrl={entreprise.logoDataUrl}
-            companyName={entreprise.nom}
-            fallbackLetter="S"
-            className="w-9 h-9 rounded-lg"
-            fallbackClassName="bg-white/15 border border-white/15 text-white font-bold text-base"
+        <div className="px-4 py-3.5 border-b border-white/10 space-y-3">
+          <img
+            src="/assets/aistudio/SIGRH_logo_fond_sombre_5ce4d962.png"
+            alt="S.I.G.R.H — Solution Intégrée de Gestion des Ressources Humaines"
+            className="h-9 w-auto max-w-full object-contain"
           />
-          <div className="min-w-0">
-            <p className="text-base font-bold tracking-tight text-white truncate">S.I.G.R.H</p>
-            <p className="text-[11px] font-medium text-blue-200/80 uppercase tracking-wider truncate">
+          <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-white/10 border border-white/10 min-w-0">
+            <CompanyLogo
+              logoDataUrl={entreprise.logoDataUrl}
+              companyName={entreprise.nom}
+              fallbackLetter="S"
+              className="w-7 h-7 rounded-md"
+              fallbackClassName="bg-white/15 border border-white/15 text-white font-bold text-xs"
+            />
+            <p className="text-xs font-semibold text-white/95 uppercase tracking-wider truncate">
               {entreprise.nom}
             </p>
           </div>
@@ -240,28 +249,32 @@ export function AppShell({
             onClick={() => setMobileMenuOpen(false)}
           />
           <aside className={`relative z-10 w-72 max-w-[85vw] ${BRAND_COLORS.sidebarBg} h-full flex flex-col border-r border-white/10`}>
-            <div className="h-14 px-4 border-b border-white/10 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
+            <div className="px-4 py-3 border-b border-white/10 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <img
+                  src="/assets/aistudio/SIGRH_logo_fond_sombre_5ce4d962.png"
+                  alt="S.I.G.R.H"
+                  className="h-8 w-auto max-w-[190px] object-contain"
+                />
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Fermer le menu"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-blue-100 hover:bg-white/10 shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/10 min-w-0">
                 <CompanyLogo
                   logoDataUrl={entreprise.logoDataUrl}
                   companyName={entreprise.nom}
                   fallbackLetter="S"
-                  className="w-8 h-8 rounded-lg"
-                  fallbackClassName="bg-white/15 border border-white/15 text-white font-bold text-sm"
+                  className="w-6 h-6 rounded-md"
+                  fallbackClassName="bg-white/15 border border-white/15 text-white font-bold text-xs"
                 />
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-white truncate">S.I.G.R.H</p>
-                  <p className="text-[11px] text-blue-200/80 truncate">{entreprise.nom}</p>
-                </div>
+                <p className="text-xs font-semibold text-white/95 truncate">{entreprise.nom}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-label="Fermer le menu"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-blue-100 hover:bg-white/10 shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
             </div>
             <nav className="flex-1 overflow-y-auto p-3 space-y-1">
               {allowedNavItems.map((item) => {

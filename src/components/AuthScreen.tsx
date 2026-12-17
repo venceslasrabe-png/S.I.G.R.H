@@ -137,20 +137,12 @@ export function AuthScreen() {
     <div className="min-h-screen overflow-x-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row">
       {/* Panneau gauche : compact sur mobile, complet sur desktop */}
       <div className="lg:w-[44%] bg-[#1c355e] dark:bg-[#0f1f3a] text-slate-100 px-5 py-4 sm:p-8 lg:p-12 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#162b4d]">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#275195] border border-white/15 flex items-center justify-center text-white font-bold text-base sm:text-lg">
-              S
-            </div>
-            <div>
-              <span className="text-lg sm:text-xl font-bold tracking-tight text-white block leading-tight">
-                S.I.G.R.H
-              </span>
-              <span className="lg:hidden text-[11px] text-blue-200/80 block">
-                RH, Paie FCFA &amp; Guérite
-              </span>
-            </div>
-          </div>
+        <div className="flex items-center justify-between gap-3">
+          <img
+            src="/assets/aistudio/SIGRH_logo_fond_sombre_5ce4d962.png"
+            alt="S.I.G.R.H — Solution Intégrée de Gestion des Ressources Humaines"
+            className="h-10 sm:h-12 w-auto max-w-[230px] sm:max-w-[280px] object-contain"
+          />
           <button
             type="button"
             onClick={toggleTheme}
