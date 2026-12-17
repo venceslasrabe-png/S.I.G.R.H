@@ -1,0 +1,88 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "utilisateurs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "entrepriseId", "order": "ASCENDING" },
+        { "fieldPath": "nom", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "audit",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "entrepriseId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "salaries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "entrepriseId", "order": "ASCENDING" },
+        { "fieldPath": "nom", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "salaries_remuneration",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "entrepriseId", "order": "ASCENDING" },
+        { "fieldPath": "salarieId", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "annuaire_guerite",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "entrepriseId", "order": "ASCENDING" },
+        { "fieldPath": "nomComplet", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "guerite",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "entrepriseId", "order": "ASCENDING" },
+        { "fieldPath": "statut", "order": "ASCENDING" },
+        { "fieldPath": "heureEntree", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "presences",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "entrepriseId", "order": "ASCENDING" },
+        { "fieldPath": "mois", "order": "ASCENDING" },
+        { "fieldPath": "salarieId", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "paies",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "entrepriseId", "order": "ASCENDING" },
+        { "fieldPath": "mois", "order": "ASCENDING" },
+        { "fieldPath": "salarieId", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "ecritures",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "entrepriseId", "order": "ASCENDING" },
+        { "fieldPath": "dateOperation", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "conges",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "entrepriseId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

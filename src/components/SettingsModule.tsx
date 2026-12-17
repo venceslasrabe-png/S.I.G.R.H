@@ -1,0 +1,1020 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Building2,
+  CheckCircle2,
+  Edit2,
+  FolderPlus,
+  ImagePlus,
+  Plus,
+  Save,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { BRAND_COLORS } from '../lib/colorCodes';
+import { resizeLogoFileToDataUrl } from '../lib/imageUtils';
+import { updateEntrepriseProfile } from '../services/authService';
+import {
+  deleteDepartement,
+  importDepartementsBatch,
+  listDepartements,
+  saveDepartement,
+  STANDARD_DEPARTEMENTS_SUGGESTIONS,
+} from '../services/departementService';
+import { listSalaries } from '../services/salarieService';
+import { CompanyLogo } from './CompanyLogo';
+import {
+  DEFAULT_PARAMETRES,
+  Departement,
+  EntrepriseParametres,
+  SalarieComplet,
+  TrancheIrpp,
+} from '../types';
+
+interface SettingsModuleProps {
+  initialTab?: 'general' | 'departements';
+}
+
+export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) {
+  const { session, refreshSession } = useAuth();
+  const entreprise = session?.entreprise;
+  const actor = session?.utilisateur;
+
+  const [activeTab, setActiveTab] = useState<'general' | 'departements'>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  // --- Onglet 1 : Paramètres généraux & Paie ---
+  const [nom, setNom] = useState(entreprise?.nom || '');
+  const [secteur, setSecteur] = useState(entreprise?.secteur || '');
+  const [telephone, setTelephone] = useState(entreprise?.telephone || '');
+  const [email, setEmail] = useState(entreprise?.email || '');
+  const [adresse, setAdresse] = useState(entreprise?.adresse || '');
+  const [ifu, setIfu] = useState(entreprise?.ifu || '');
+  const [rccm, setRccm] = useState(entreprise?.rccm || '');
+  const [logoDataUrl, setLogoDataUrl] = useState(entreprise?.logoDataUrl || '');
+  const [logoProcessing, setLogoProcessing] = useState(false);
+
+  const [parametres, setParametres] = useState<EntrepriseParametres>(
+    entreprise?.parametres || DEFAULT_PARAMETRES
+  );
+  const [saving, setSaving] = useState(false);
+  const [savedOk, setSavedOk] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // --- Onglet 2 : Départements ---
+  const [departements, setDepartements] = useState<Departement[]>([]);
+  const [salaries, setSalaries] = useState<SalarieComplet[]>([]);
+  const [loadingDepts, setLoadingDepts] = useState(false);
+  const [deptError, setDeptError] = useState<string | null>(null);
+  const [deptMessage, setDeptMessage] = useState<string | null>(null);
+
+  const [newDeptNom, setNewDeptNom] = useState('');
+  const [newDeptCode, setNewDeptCode] = useState('');
+  const [newDeptDesc, setNewDeptDesc] = useState('');
+  const [savingDept, setSavingDept] = useState(false);
+
+  const [editingDept, setEditingDept] = useState<Departement | null>(null);
+  const [editNom, setEditNom] = useState('');
+  const [editCode, setEditCode] = useState('');
+  const [editDesc, setEditDesc] = useState('');
+
+  const [confirmDeleteDept, setConfirmDeleteDept] = useState<Departement | null>(null);
+  const [deletingDept, setDeletingDept] = useState(false);
+
+  const isAdmin = Boolean(session && entreprise && actor && actor.role === 'admin');
+
+  const loadDepartements = useCallback(async () => {
+    if (!entreprise || !isAdmin) return;
+    setLoadingDepts(true);
+    setDeptError(null);
+    try {
+      const [depts, sals] = await Promise.all([
+        listDepartements(entreprise.id),
+        listSalaries(entreprise.id, false),
+      ]);
+      setDepartements(depts);
+      setSalaries(sals);
+    } catch (err) {
+      setDeptError(err instanceof Error ? err.message : 'Impossible de charger les départements.');
+    } finally {
+      setLoadingDepts(false);
+    }
+  }, [entreprise, isAdmin]);
+
+  useEffect(() => {
+    void loadDepartements();
+  }, [loadDepartements]);
+
+  const headcountByDept = useMemo(() => {
+    const map = new Map<string, number>();
+    salaries.forEach((s) => {
+      if (s.statut !== 'Sorti' && s.departement) {
+        map.set(s.departement, (map.get(s.departement) || 0) + 1);
+      }
+    });
+    return map;
+  }, [salaries]);
+
+  const unregisteredEmployeeDepts = useMemo(() => {
+    const registeredNorm = new Set(departements.map((d) => d.nom.trim().toLowerCase()));
+    const missing = new Set<string>();
+    salaries.forEach((s) => {
+      const d = (s.departement || '').trim();
+      if (d.length >= 2 && !registeredNorm.has(d.toLowerCase())) {
+        missing.add(d);
+      }
+    });
+    return Array.from(missing).sort((a, b) => a.localeCompare(b, 'fr'));
+  }, [departements, salaries]);
+
+  if (!session || !entreprise || !actor || actor.role !== 'admin') {
+    return (
+      <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm text-slate-600 dark:text-slate-300">
+        Les paramètres de l’entreprise et la gestion des départements sont réservés à l’administrateur.
+      </div>
+    );
+  }
+
+  const updateTranche = (idx: number, field: keyof TrancheIrpp, value: number) => {
+    setParametres((prev) => ({
+      ...prev,
+      baremeIrpp: prev.baremeIrpp.map((t, i) => (i === idx ? { ...t, [field]: value } : t)),
+    }));
+  };
+
+  const addTranche = () => {
+    if (parametres.baremeIrpp.length >= 10) return;
+    const last = parametres.baremeIrpp[parametres.baremeIrpp.length - 1];
+    setParametres((prev) => ({
+      ...prev,
+      baremeIrpp: [
+        ...prev.baremeIrpp,
+        { min: (last?.max || 0) + 1, max: (last?.max || 0) + 500000, taux: 40 },
+      ],
+    }));
+  };
+
+  const removeTranche = (idx: number) => {
+    if (parametres.baremeIrpp.length <= 1) return;
+    setParametres((prev) => ({
+      ...prev,
+      baremeIrpp: prev.baremeIrpp.filter((_, i) => i !== idx),
+    }));
+  };
+
+  const handleLogoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError(null);
+    setSavedOk(false);
+    setLogoProcessing(true);
+    try {
+      const resized = await resizeLogoFileToDataUrl(file);
+      setLogoDataUrl(resized);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Impossible de traiter le logo.');
+    } finally {
+      setLogoProcessing(false);
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSavedOk(false);
+
+    if (nom.trim().length < 2) {
+      setError('La raison sociale doit contenir au moins 2 caractères.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await updateEntrepriseProfile({
+        entrepriseId: entreprise.id,
+        actor,
+        updates: {
+          nom,
+          secteur,
+          adresse,
+          telephone,
+          email,
+          ifu,
+          rccm,
+          logoDataUrl,
+          parametres,
+        },
+      });
+      await refreshSession();
+      setSavedOk(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur lors de la sauvegarde.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCreateDept = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDeptError(null);
+    setDeptMessage(null);
+    setSavingDept(true);
+    try {
+      const created = await saveDepartement({
+        entrepriseId: entreprise.id,
+        actor,
+        nom: newDeptNom,
+        code: newDeptCode,
+        description: newDeptDesc,
+        existingDepartements: departements,
+      });
+      setNewDeptNom('');
+      setNewDeptCode('');
+      setNewDeptDesc('');
+      setDeptMessage(`Département « ${created.nom} » enregistré et tracé dans le journal d’audit.`);
+      await loadDepartements();
+    } catch (err) {
+      setDeptError(err instanceof Error ? err.message : 'Erreur lors de la création.');
+    } finally {
+      setSavingDept(false);
+    }
+  };
+
+  const openEditDept = (dept: Departement) => {
+    setEditingDept(dept);
+    setEditNom(dept.nom);
+    setEditCode(dept.code || '');
+    setEditDesc(dept.description || '');
+    setDeptError(null);
+  };
+
+  const handleUpdateDept = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingDept) return;
+    setDeptError(null);
+    setDeptMessage(null);
+    setSavingDept(true);
+    try {
+      const updated = await saveDepartement({
+        entrepriseId: entreprise.id,
+        actor,
+        id: editingDept.id,
+        nom: editNom,
+        code: editCode,
+        description: editDesc,
+        previousNom: editingDept.nom,
+        existingDepartements: departements,
+      });
+      setEditingDept(null);
+      setDeptMessage(`Département « ${updated.nom} » mis à jour.`);
+      await loadDepartements();
+    } catch (err) {
+      setDeptError(err instanceof Error ? err.message : 'Erreur lors de la mise à jour.');
+    } finally {
+      setSavingDept(false);
+    }
+  };
+
+  const handleDeleteDept = async () => {
+    if (!confirmDeleteDept) return;
+    setDeletingDept(true);
+    setDeptError(null);
+    setDeptMessage(null);
+    try {
+      await deleteDepartement({
+        entrepriseId: entreprise.id,
+        actor,
+        departement: confirmDeleteDept,
+      });
+      setDeptMessage(`Département « ${confirmDeleteDept.nom} » supprimé.`);
+      setConfirmDeleteDept(null);
+      await loadDepartements();
+    } catch (err) {
+      setDeptError(err instanceof Error ? err.message : 'Erreur lors de la suppression.');
+    } finally {
+      setDeletingDept(false);
+    }
+  };
+
+  const handleImportItems = async (
+    items: Array<{ nom: string; code?: string; description?: string }>,
+    successPrefix: string
+  ) => {
+    setDeptError(null);
+    setDeptMessage(null);
+    setSavingDept(true);
+    try {
+      const added = await importDepartementsBatch({
+        entrepriseId: entreprise.id,
+        actor,
+        items,
+        existingDepartements: departements,
+      });
+      setDeptMessage(`${successPrefix} : ${added} département(s) enregistré(s).`);
+      await loadDepartements();
+    } catch (err) {
+      setDeptError(err instanceof Error ? err.message : 'Importation impossible.');
+    } finally {
+      setSavingDept(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 max-w-4xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+            Paramètres de l’entreprise
+          </h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Configuration réservée à l’administrateur : identité, départements, horaires et paie (FCFA).
+          </p>
+        </div>
+      </div>
+
+      {/* Onglets */}
+      <div className="border-b border-slate-200 dark:border-slate-800 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('general')}
+          className={`min-h-[44px] px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'general'
+              ? BRAND_COLORS.activeTabBorder
+              : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+          }`}
+        >
+          Identité, horaires &amp; paie
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('departements')}
+          className={`min-h-[44px] px-4 py-2 text-sm font-medium border-b-2 transition-colors inline-flex items-center gap-2 ${
+            activeTab === 'departements'
+              ? BRAND_COLORS.activeTabBorder
+              : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+          }`}
+        >
+          <Building2 className="w-4 h-4" />
+          <span>Départements ({departements.length})</span>
+        </button>
+      </div>
+
+      {activeTab === 'general' ? (
+        <form onSubmit={handleSave} className="space-y-6">
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={saving}
+              className={`min-h-[44px] px-4 py-2 rounded-lg disabled:opacity-60 text-sm font-medium inline-flex items-center gap-2 ${BRAND_COLORS.primaryBtn}`}
+            >
+              <Save className="w-4 h-4" />
+              <span>{saving ? 'Enregistrement...' : 'Enregistrer les paramètres'}</span>
+            </button>
+          </div>
+
+          {error && (
+            <div role="alert" className="p-4 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-sm text-red-700 dark:text-red-200">
+              {error}
+            </div>
+          )}
+
+          {savedOk && (
+            <div className="p-4 rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 text-sm text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Paramètres mis à jour et tracés dans le journal d’audit.</span>
+            </div>
+          )}
+
+          {/* Identité de l'entreprise & Logo */}
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-6 space-y-5">
+            <h3 className="text-base font-semibold">Identité, logo et coordonnées</h3>
+
+            {/* Bloc Logo de l'entreprise */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <CompanyLogo
+                logoDataUrl={logoDataUrl}
+                companyName={nom || entreprise.nom}
+                className="w-16 h-16 rounded-xl"
+                fallbackClassName="bg-[#1c355e] text-white font-bold text-2xl"
+              />
+              <div className="flex-1 min-w-0 space-y-1">
+                <p className="text-sm font-medium text-slate-900 dark:text-white">
+                  Logo de l’entreprise
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Affiché dans l’interface et imprimé sur les bulletins de paie, reçus et rapports PDF (PNG, JPG ou WebP).
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <label className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer">
+                    <ImagePlus className="w-4 h-4 text-[#275195] dark:text-blue-400" />
+                    <span>{logoProcessing ? 'Traitement...' : logoDataUrl ? 'Changer le logo' : 'Importer un logo'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={(e) => void handleLogoChange(e)}
+                      disabled={logoProcessing}
+                      className="sr-only"
+                    />
+                  </label>
+                  {logoDataUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLogoDataUrl('');
+                        setSavedOk(false);
+                      }}
+                      className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Retirer</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium">Raison sociale *</label>
+                <input
+                  type="text"
+                  required
+                  value={nom}
+                  onChange={(e) => setNom(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium">Secteur d’activité</label>
+                <input
+                  type="text"
+                  value={secteur}
+                  onChange={(e) => setSecteur(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium">Téléphone</label>
+                <input
+                  type="tel"
+                  value={telephone}
+                  onChange={(e) => setTelephone(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium">E-mail de contact</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <label className="block text-sm font-medium">Adresse physique</label>
+                <input
+                  type="text"
+                  value={adresse}
+                  onChange={(e) => setAdresse(e.target.value)}
+                  placeholder="Quartier, Rue, Ville, Pays"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium">IFU / NINEA / N° Contribuable</label>
+                <input
+                  type="text"
+                  value={ifu}
+                  onChange={(e) => setIfu(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium">RCCM</label>
+                <input
+                  type="text"
+                  value={rccm}
+                  onChange={(e) => setRccm(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Horaires Guérite & Présences */}
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+            <h3 className="text-base font-semibold">Horaires de travail et guérite</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium">Heure d’arrivée attendue</label>
+                <input
+                  type="time"
+                  value={parametres.heureArriveeAttendue}
+                  onChange={(e) =>
+                    setParametres((p) => ({ ...p, heureArriveeAttendue: e.target.value }))
+                  }
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium">Tolérance retard (min)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={180}
+                  value={parametres.toleranceRetardMin}
+                  onChange={(e) =>
+                    setParametres((p) => ({ ...p, toleranceRetardMin: Number(e.target.value) || 0 }))
+                  }
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium">Heure de fermeture du site</label>
+                <input
+                  type="time"
+                  value={parametres.heureFermetureSite}
+                  onChange={(e) =>
+                    setParametres((p) => ({ ...p, heureFermetureSite: e.target.value }))
+                  }
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Paramètres Paie CNSS & IRPP */}
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold">Taux sociaux et barème fiscal (Paie)</h3>
+                <p className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">
+                  Valeurs indicatives par défaut — À faire valider par votre comptable selon la législation de votre pays.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium">CNSS Salarié (%)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min={0}
+                  max={50}
+                  value={parametres.cnssSalariePct}
+                  onChange={(e) =>
+                    setParametres((p) => ({ ...p, cnssSalariePct: Number(e.target.value) || 0 }))
+                  }
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium">CNSS Employeur (%)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min={0}
+                  max={60}
+                  value={parametres.cnssEmployeurPct}
+                  onChange={(e) =>
+                    setParametres((p) => ({ ...p, cnssEmployeurPct: Number(e.target.value) || 0 }))
+                  }
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium">Plafond CNSS (FCFA / mois)</label>
+                <input
+                  type="number"
+                  step="1000"
+                  min={0}
+                  value={parametres.plafondCnss}
+                  onChange={(e) =>
+                    setParametres((p) => ({ ...p, plafondCnss: Number(e.target.value) || 0 }))
+                  }
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium">Abattement IRPP (%)</label>
+                <input
+                  type="number"
+                  step="1"
+                  min={0}
+                  max={80}
+                  value={parametres.abattementIrppPct}
+                  onChange={(e) =>
+                    setParametres((p) => ({ ...p, abattementIrppPct: Number(e.target.value) || 0 }))
+                  }
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+                />
+              </div>
+            </div>
+
+            <div className="pt-2 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Barème progressif IRPP (tranches mensuelles en FCFA)
+                </span>
+                <button
+                  type="button"
+                  onClick={addTranche}
+                  className="min-h-[36px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1 hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Ajouter tranche</span>
+                </button>
+              </div>
+              <div className="space-y-2">
+                {parametres.baremeIrpp.map((t, idx) => (
+                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
+                    <input
+                      type="number"
+                      value={t.min}
+                      onChange={(e) => updateTranche(idx, 'min', Number(e.target.value) || 0)}
+                      placeholder="Min FCFA"
+                      className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono tabular-nums"
+                    />
+                    <input
+                      type="number"
+                      value={t.max}
+                      onChange={(e) => updateTranche(idx, 'max', Number(e.target.value) || 0)}
+                      placeholder="Max FCFA"
+                      className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono tabular-nums"
+                    />
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={t.taux}
+                      onChange={(e) => updateTranche(idx, 'taux', Number(e.target.value) || 0)}
+                      placeholder="Taux %"
+                      className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeTranche(idx)}
+                      disabled={parametres.baremeIrpp.length <= 1}
+                      className="min-h-[40px] px-3 rounded-lg text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-40 inline-flex items-center justify-center gap-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Retirer</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        </form>
+      ) : (
+        <div className="space-y-6">
+          {deptError && (
+            <div role="alert" className="p-4 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-sm text-red-700 dark:text-red-200">
+              {deptError}
+            </div>
+          )}
+
+          {deptMessage && (
+            <div className="p-4 rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 text-sm text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{deptMessage}</span>
+            </div>
+          )}
+
+          {unregisteredEmployeeDepts.length > 0 && (
+            <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-sm text-amber-900 dark:text-amber-200">
+                <p className="font-semibold">
+                  {unregisteredEmployeeDepts.length} département(s) présents sur des fiches salariés ne sont pas encore enregistrés :
+                </p>
+                <p className="text-xs mt-0.5 text-amber-800 dark:text-amber-300">
+                  {unregisteredEmployeeDepts.join(', ')}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingDept}
+                onClick={() =>
+                  void handleImportItems(
+                    unregisteredEmployeeDepts.map((n) => ({ nom: n })),
+                    'Importation depuis les fiches salariés'
+                  )
+                }
+                className="min-h-[40px] px-3.5 py-2 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-medium inline-flex items-center gap-1.5 shrink-0 disabled:opacity-60"
+              >
+                <FolderPlus className="w-4 h-4" />
+                <span>Enregistrer ces départements</span>
+              </button>
+            </div>
+          )}
+
+          {/* Formulaire d'enregistrement par l'admin */}
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Enregistrer un département
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Les départements créés ici alimentent les listes de choix des fiches salariés et du recrutement.
+                </p>
+              </div>
+              {departements.length === 0 && (
+                <button
+                  type="button"
+                  disabled={savingDept}
+                  onClick={() =>
+                    void handleImportItems(
+                      STANDARD_DEPARTEMENTS_SUGGESTIONS,
+                      'Initialisation standard'
+                    )
+                  }
+                  className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 self-start sm:self-auto"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#275195]" />
+                  <span>Ajouter des départements types</span>
+                </button>
+              )}
+            </div>
+
+            <form onSubmit={handleCreateDept} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="sm:col-span-5 space-y-1.5">
+                <label className="block text-xs font-medium">Nom du département *</label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={100}
+                  value={newDeptNom}
+                  onChange={(e) => setNewDeptNom(e.target.value)}
+                  placeholder="Ex. Finance & Comptabilité"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2 space-y-1.5">
+                <label className="block text-xs font-medium">Code</label>
+                <input
+                  type="text"
+                  maxLength={20}
+                  value={newDeptCode}
+                  onChange={(e) => setNewDeptCode(e.target.value)}
+                  placeholder="Ex. FIN"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono uppercase"
+                />
+              </div>
+              <div className="sm:col-span-3 space-y-1.5">
+                <label className="block text-xs font-medium">Description</label>
+                <input
+                  type="text"
+                  maxLength={250}
+                  value={newDeptDesc}
+                  onChange={(e) => setNewDeptDesc(e.target.value)}
+                  placeholder="Mission principale..."
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <button
+                  type="submit"
+                  disabled={savingDept}
+                  className={`w-full min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-60 ${BRAND_COLORS.primaryBtn}`}
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{savingDept ? 'Ajout...' : 'Ajouter'}</span>
+                </button>
+              </div>
+            </form>
+          </section>
+
+          {/* Liste des départements enregistrés */}
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            {loadingDepts ? (
+              <div className="p-8 text-center text-sm text-slate-500">
+                Chargement des départements...
+              </div>
+            ) : departements.length === 0 ? (
+              <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                Aucun département enregistré pour le moment. Utilisez le formulaire ci-dessus pour créer vos départements.
+              </div>
+            ) : (
+              <>
+                {/* Vue cartes mobile */}
+                <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                  {departements.map((dept) => {
+                    const count = headcountByDept.get(dept.nom) || 0;
+                    return (
+                      <div key={dept.id} className="p-4 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-sm text-slate-900 dark:text-white truncate">
+                              {dept.nom}
+                            </p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                              {dept.code ? <span className="font-mono">{dept.code} · </span> : ''}
+                              <span className="font-mono tabular-nums text-[#1f4e93] dark:text-blue-300 font-medium">
+                                {count} actif(s)
+                              </span>
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => openEditDept(dept)}
+                              aria-label={`Modifier ${dept.nom}`}
+                              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteDept(dept)}
+                              aria-label={`Supprimer ${dept.nom}`}
+                              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                        {dept.description && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400">{dept.description}</p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Vue tableau desktop */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        <th className="py-3 px-4">Code</th>
+                        <th className="py-3 px-4">Département</th>
+                        <th className="py-3 px-4">Description</th>
+                        <th className="py-3 px-4 text-right">Effectif actif</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                      {departements.map((dept) => {
+                        const count = headcountByDept.get(dept.nom) || 0;
+                        return (
+                          <tr key={dept.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                            <td className="py-3 px-4 font-mono text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                              {dept.code || '—'}
+                            </td>
+                            <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">
+                              {dept.nom}
+                            </td>
+                            <td className="py-3 px-4 text-xs text-slate-500 dark:text-slate-400">
+                              {dept.description || '—'}
+                            </td>
+                            <td className="py-3 px-4 text-right font-mono tabular-nums font-medium text-[#1f4e93] dark:text-blue-300">
+                              {count}
+                            </td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditDept(dept)}
+                                  aria-label={`Modifier ${dept.nom}`}
+                                  className="min-h-[40px] min-w-[40px] px-2.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center"
+                                >
+                                  <Edit2 className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteDept(dept)}
+                                  aria-label={`Supprimer ${dept.nom}`}
+                                  className="min-h-[40px] min-w-[40px] px-2.5 rounded-lg text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center justify-center"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Modale Modification Département */}
+      {editingDept && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-semibold">Modifier le département</h3>
+              <button
+                type="button"
+                onClick={() => setEditingDept(null)}
+                aria-label="Fermer"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleUpdateDept} className="space-y-3">
+              <div className="space-y-1">
+                <label className="block text-xs font-medium">Nom du département *</label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={100}
+                  value={editNom}
+                  onChange={(e) => setEditNom(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  En cas de renommage, les fiches salariés et candidatures associées sont automatiquement mises à jour.
+                </p>
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-medium">Code</label>
+                <input
+                  type="text"
+                  maxLength={20}
+                  value={editCode}
+                  onChange={(e) => setEditCode(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono uppercase"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-medium">Description</label>
+                <input
+                  type="text"
+                  maxLength={250}
+                  value={editDesc}
+                  onChange={(e) => setEditDesc(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingDept(null)}
+                  className="min-h-[44px] px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-medium"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingDept}
+                  className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium ${BRAND_COLORS.primaryBtn}`}
+                >
+                  {savingDept ? 'Enregistrement...' : 'Enregistrer'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modale Confirmation Suppression Département */}
+      {confirmDeleteDept && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+            <h3 className="text-lg font-semibold">Supprimer ce département ?</h3>
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Voulez-vous retirer « <strong>{confirmDeleteDept.nom}</strong> » de la liste officielle des départements ?
+              {(headcountByDept.get(confirmDeleteDept.nom) || 0) > 0 && (
+                <span className="block mt-2 text-amber-700 dark:text-amber-300 text-xs">
+                  Attention : {headcountByDept.get(confirmDeleteDept.nom)} salarié(s) actif(s) y sont actuellement rattachés.
+                </span>
+              )}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteDept(null)}
+                className="min-h-[44px] px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-medium"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={deletingDept}
+                onClick={() => void handleDeleteDept()}
+                className="min-h-[44px] px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium disabled:opacity-60"
+              >
+                {deletingDept ? 'Suppression...' : 'Supprimer'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

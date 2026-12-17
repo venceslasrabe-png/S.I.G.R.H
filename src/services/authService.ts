@@ -1,0 +1,596 @@
+import {
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+} from 'firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  writeBatch,
+  where,
+} from 'firebase/firestore';
+import {
+  auth,
+  db,
+  FIREBASE_PROJECT_ID,
+  getSecondaryAuth,
+  handleFirestoreError,
+  OperationType,
+} from '../lib/firebase';
+import {
+  DEFAULT_PARAMETRES,
+  Entreprise,
+  EntrepriseParametres,
+  UserRole,
+  UtilisateurEntreprise,
+} from '../types';
+import { addAuditToBatch, generateSafeId } from './auditService';
+
+export interface SessionContext {
+  utilisateur: UtilisateurEntreprise;
+  entreprise: Entreprise;
+}
+
+export function translateAuthError(error: unknown): string {
+  const code = (error as { code?: string })?.code || '';
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return 'Cette adresse e-mail est déjà associée à un compte existant.';
+    case 'auth/invalid-email':
+      return 'Le format de l’adresse e-mail est invalide.';
+    case 'auth/weak-password':
+      return 'Le mot de passe doit contenir au moins 6 caractères.';
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+    case 'auth/invalid-credential':
+      return 'Identifiants incorrects. Vérifiez votre e-mail et votre mot de passe.';
+    case 'auth/too-many-requests':
+      return 'Trop de tentatives infructueuses. Patientez quelques instants avant de réessayer.';
+    case 'auth/network-request-failed':
+      return 'Erreur réseau : vérifiez votre connexion Internet.';
+    case 'auth/operation-not-allowed':
+      return `La connexion par e-mail et mot de passe doit être activée dans la console Firebase du projet (${FIREBASE_PROJECT_ID} → Authentication → Sign-in method → Adresse e-mail/Mot de passe).`;
+    default:
+      if (error instanceof Error && error.message) {
+        return error.message;
+      }
+      return 'Une erreur d’authentification est survenue.';
+  }
+}
+
+function makeCompanySlug(name: string): string {
+  const base = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 28);
+  const suffix = Math.random().toString(36).slice(2, 8);
+  return `ent_${base || 'pme'}_${suffix}`;
+}
+
+export async function loadUserSession(uid: string): Promise<SessionContext | null> {
+  const userLookupPath = `users/${uid}`;
+  let lookupSnap;
+  try {
+    lookupSnap = await getDoc(doc(db, 'users', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, userLookupPath);
+  }
+
+  if (!lookupSnap.exists()) {
+    return null;
+  }
+
+  const lookupData = lookupSnap.data() as UtilisateurEntreprise;
+  if (!lookupData.actif) {
+    await signOut(auth);
+    throw new Error('Votre compte a été désactivé par l’administrateur de votre entreprise.');
+  }
+
+  const entrepriseId = lookupData.entrepriseId;
+  const memberPath = `entreprises/${entrepriseId}/utilisateurs/${uid}`;
+  const entPath = `entreprises/${entrepriseId}`;
+
+  let memberSnap;
+  let entSnap;
+  try {
+    [memberSnap, entSnap] = await Promise.all([
+      getDoc(doc(db, 'entreprises', entrepriseId, 'utilisateurs', uid)),
+      getDoc(doc(db, 'entreprises', entrepriseId)),
+    ]);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, memberPath);
+  }
+
+  if (!memberSnap.exists() || !entSnap.exists()) {
+    await signOut(auth);
+    throw new Error('Espace entreprise introuvable ou accès révoqué.');
+  }
+
+  const utilisateur = memberSnap.data() as UtilisateurEntreprise;
+  if (!utilisateur.actif) {
+    await signOut(auth);
+    throw new Error('Votre compte a été désactivé par l’administrateur de votre entreprise.');
+  }
+
+  return {
+    utilisateur,
+    entreprise: entSnap.data() as Entreprise,
+  };
+}
+
+export async function loginWithEmail(email: string, password: string): Promise<SessionContext> {
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  const session = await loadUserSession(cred.user.uid);
+  if (!session) {
+    await signOut(auth);
+    throw new Error('Aucun espace entreprise associé à ce compte.');
+  }
+  return session;
+}
+
+export interface RegisterCompanyInput {
+  entrepriseNom: string;
+  secteur: string;
+  telephone: string;
+  adminNom: string;
+  email: string;
+  password: string;
+  includeDemoData: boolean;
+}
+
+export async function registerCompanyAndAdmin(input: RegisterCompanyInput): Promise<SessionContext> {
+  const cred = await createUserWithEmailAndPassword(auth, input.email.trim(), input.password);
+  const uid = cred.user.uid;
+  const adminNom = input.adminNom.trim();
+  const entrepriseNom = input.entrepriseNom.trim();
+  const email = input.email.trim().toLowerCase();
+
+  await updateProfile(cred.user, { displayName: adminNom });
+  try {
+    await sendEmailVerification(cred.user);
+  } catch {
+    // Non bloquant si l'envoi de vérification échoue
+  }
+
+  const entrepriseId = makeCompanySlug(entrepriseNom);
+  const now = serverTimestamp();
+
+  const entrepriseDoc: Omit<Entreprise, 'createdAt' | 'updatedAt'> & {
+    createdAt: ReturnType<typeof serverTimestamp>;
+    updatedAt: ReturnType<typeof serverTimestamp>;
+  } = {
+    id: entrepriseId,
+    nom: entrepriseNom,
+    secteur: input.secteur.trim(),
+    adresse: '',
+    telephone: input.telephone.trim(),
+    email,
+    ifu: '',
+    rccm: '',
+    devise: 'FCFA',
+    ownerId: uid,
+    ownerEmail: email,
+    parametres: DEFAULT_PARAMETRES,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const userPayload = {
+    uid,
+    entrepriseId,
+    role: 'admin' as UserRole,
+    nom: adminNom,
+    email,
+    actif: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const batch1 = writeBatch(db);
+  batch1.set(doc(db, 'entreprises', entrepriseId), entrepriseDoc);
+  batch1.set(doc(db, 'entreprises', entrepriseId, 'utilisateurs', uid), userPayload);
+  batch1.set(doc(db, 'users', uid), userPayload);
+
+  try {
+    await batch1.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `entreprises/${entrepriseId}`);
+  }
+
+  // Lot 2 : audit initial + données de démonstration facultatives (5 salariés fictifs)
+  const batch2 = writeBatch(db);
+  addAuditToBatch(batch2, {
+    entrepriseId,
+    acteurUid: uid,
+    acteurNom: adminNom,
+    acteurRole: 'admin',
+    action: 'CREATION',
+    module: 'Entreprise',
+    cibleId: entrepriseId,
+    cibleLabel: entrepriseNom,
+    details: 'Création initiale de l’espace entreprise et du compte administrateur.',
+  });
+
+  if (input.includeDemoData) {
+    const demoEmployees = [
+      {
+        matricule: 'MAT-001',
+        nom: 'Mensah',
+        prenoms: 'Koffi Éric',
+        sexe: 'M' as const,
+        poste: 'Chef Comptable',
+        departement: 'Finance & Comptabilité',
+        typeContrat: 'CDI' as const,
+        dateEmbauche: '2022-03-01',
+        statut: 'Actif' as const,
+        telephone: '+225 07 45 12 89 01',
+        email: 'k.mensah@entreprise.example',
+        salaireBase: 480000,
+        indemniteLogement: 75000,
+        indemniteTransport: 35000,
+        primeFonction: 50000,
+        modePaiement: 'Virement' as const,
+      },
+      {
+        matricule: 'MAT-002',
+        nom: 'Diallo',
+        prenoms: 'Aïssatou',
+        sexe: 'F' as const,
+        poste: 'Responsable Commerciale',
+        departement: 'Commercial',
+        typeContrat: 'CDI' as const,
+        dateEmbauche: '2023-01-15',
+        statut: 'Actif' as const,
+        telephone: '+221 77 320 44 10',
+        email: 'a.diallo@entreprise.example',
+        salaireBase: 420000,
+        indemniteLogement: 50000,
+        indemniteTransport: 40000,
+        primeFonction: 45000,
+        modePaiement: 'Virement' as const,
+      },
+      {
+        matricule: 'MAT-003',
+        nom: 'Traoré',
+        prenoms: 'Mamadou',
+        sexe: 'M' as const,
+        poste: 'Technicien de Maintenance',
+        departement: 'Technique & Production',
+        typeContrat: 'CDI' as const,
+        dateEmbauche: '2021-09-10',
+        statut: 'Actif' as const,
+        telephone: '+226 70 18 92 34',
+        email: 'm.traore@entreprise.example',
+        salaireBase: 260000,
+        indemniteLogement: 30000,
+        indemniteTransport: 25000,
+        primeFonction: 15000,
+        modePaiement: 'Mobile Money' as const,
+      },
+      {
+        matricule: 'MAT-004',
+        nom: 'Ndiaye',
+        prenoms: 'Clarisse',
+        sexe: 'F' as const,
+        poste: 'Assistante Administrative',
+        departement: 'Administration & RH',
+        typeContrat: 'CDD' as const,
+        dateEmbauche: '2025-04-01',
+        statut: 'En congé' as const,
+        telephone: '+221 76 512 08 77',
+        email: 'c.ndiaye@entreprise.example',
+        salaireBase: 195000,
+        indemniteLogement: 20000,
+        indemniteTransport: 25000,
+        primeFonction: 0,
+        modePaiement: 'Mobile Money' as const,
+      },
+      {
+        matricule: 'MAT-005',
+        nom: 'Ouédraogo',
+        prenoms: 'Jean-Baptiste',
+        sexe: 'M' as const,
+        poste: 'Chauffeur Livreur',
+        departement: 'Logistique',
+        typeContrat: 'CDI' as const,
+        dateEmbauche: '2024-02-12',
+        statut: 'Actif' as const,
+        telephone: '+226 76 41 09 55',
+        email: 'jb.ouedraogo@entreprise.example',
+        salaireBase: 165000,
+        indemniteLogement: 15000,
+        indemniteTransport: 20000,
+        primeFonction: 10000,
+        modePaiement: 'Espèces' as const,
+      },
+    ];
+
+    const demoDeptSet = new Map<string, string>();
+    demoEmployees.forEach((emp) => {
+      if (!demoDeptSet.has(emp.departement)) {
+        demoDeptSet.set(emp.departement, generateSafeId('dep'));
+      }
+    });
+    demoDeptSet.forEach((deptId, deptNom) => {
+      batch2.set(doc(db, 'entreprises', entrepriseId, 'departements', deptId), {
+        id: deptId,
+        entrepriseId,
+        nom: deptNom,
+        code: '',
+        description: '',
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+
+    for (const emp of demoEmployees) {
+      const salId = generateSafeId('sal');
+      batch2.set(doc(db, 'entreprises', entrepriseId, 'salaries', salId), {
+        id: salId,
+        entrepriseId,
+        matricule: emp.matricule,
+        nom: emp.nom,
+        prenoms: emp.prenoms,
+        sexe: emp.sexe,
+        nationalite: 'Sénégalaise / UEMOA',
+        situationMatrimoniale: 'Célibataire',
+        nombreEnfants: 0,
+        poste: emp.poste,
+        departement: emp.departement,
+        typeContrat: emp.typeContrat,
+        dateEmbauche: emp.dateEmbauche,
+        statut: emp.statut,
+        telephone: emp.telephone,
+        email: emp.email,
+        createdAt: now,
+        updatedAt: now,
+      });
+      batch2.set(doc(db, 'entreprises', entrepriseId, 'salaries_remuneration', salId), {
+        salarieId: salId,
+        entrepriseId,
+        salaireBase: emp.salaireBase,
+        indemniteLogement: emp.indemniteLogement,
+        indemniteTransport: emp.indemniteTransport,
+        primeFonction: emp.primeFonction,
+        modePaiement: emp.modePaiement,
+        devise: 'FCFA',
+        createdAt: now,
+        updatedAt: now,
+      });
+      batch2.set(doc(db, 'entreprises', entrepriseId, 'annuaire_guerite', salId), {
+        salarieId: salId,
+        entrepriseId,
+        matricule: emp.matricule,
+        nomComplet: `${emp.prenoms} ${emp.nom}`,
+        poste: emp.poste,
+        departement: emp.departement,
+        statut: emp.statut,
+        updatedAt: now,
+      });
+    }
+  }
+
+  try {
+    await batch2.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `entreprises/${entrepriseId}/audit`);
+  }
+
+  const session = await loadUserSession(uid);
+  if (!session) {
+    throw new Error('Impossible de charger l’espace entreprise nouvellement créé.');
+  }
+  return session;
+}
+
+export async function logoutUser(): Promise<void> {
+  await signOut(auth);
+}
+
+export async function sendPasswordReset(email: string): Promise<void> {
+  const cleanEmail = email.trim();
+  if (!cleanEmail) {
+    throw new Error('Veuillez saisir votre adresse e-mail.');
+  }
+  await sendPasswordResetEmail(auth, cleanEmail);
+}
+
+export async function listCollaborateurs(entrepriseId: string): Promise<UtilisateurEntreprise[]> {
+  const path = `entreprises/${entrepriseId}/utilisateurs`;
+  try {
+    const q = query(
+      collection(db, 'entreprises', entrepriseId, 'utilisateurs'),
+      where('entrepriseId', '==', entrepriseId),
+      limit(100)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as UtilisateurEntreprise)
+      .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function createCollaboratorAccount(params: {
+  entrepriseId: string;
+  actor: UtilisateurEntreprise;
+  nom: string;
+  email: string;
+  password: string;
+  role: UserRole;
+}): Promise<UtilisateurEntreprise> {
+  const secondaryAuth = getSecondaryAuth();
+  const cleanEmail = params.email.trim().toLowerCase();
+  const cleanNom = params.nom.trim();
+
+  const cred = await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, params.password);
+  const newUid = cred.user.uid;
+  try {
+    await updateProfile(cred.user, { displayName: cleanNom });
+  } catch {
+    // non bloquant
+  }
+  await signOut(secondaryAuth);
+
+  const now = serverTimestamp();
+  const payload = {
+    uid: newUid,
+    entrepriseId: params.entrepriseId,
+    role: params.role,
+    nom: cleanNom,
+    email: cleanEmail,
+    actif: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'users', newUid), payload);
+  batch.set(doc(db, 'entreprises', params.entrepriseId, 'utilisateurs', newUid), payload);
+  addAuditToBatch(batch, {
+    entrepriseId: params.entrepriseId,
+    acteurUid: params.actor.uid,
+    acteurNom: params.actor.nom,
+    acteurRole: params.actor.role,
+    action: 'CREATION',
+    module: 'Utilisateurs',
+    cibleId: newUid,
+    cibleLabel: `${cleanNom} (${cleanEmail})`,
+    details: `Attribution du rôle ${params.role}`,
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `entreprises/${params.entrepriseId}/utilisateurs/${newUid}`);
+  }
+
+  return {
+    uid: newUid,
+    entrepriseId: params.entrepriseId,
+    role: params.role,
+    nom: cleanNom,
+    email: cleanEmail,
+    actif: true,
+  };
+}
+
+export async function updateCollaboratorAccess(params: {
+  entrepriseId: string;
+  actor: UtilisateurEntreprise;
+  target: UtilisateurEntreprise;
+  role: UserRole;
+  nom: string;
+  actif: boolean;
+}): Promise<void> {
+  const cleanNom = params.nom.trim();
+  const now = serverTimestamp();
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', params.target.uid), {
+    role: params.role,
+    nom: cleanNom,
+    actif: params.actif,
+    updatedAt: now,
+  });
+  batch.update(doc(db, 'entreprises', params.entrepriseId, 'utilisateurs', params.target.uid), {
+    role: params.role,
+    nom: cleanNom,
+    actif: params.actif,
+    updatedAt: now,
+  });
+
+  const action =
+    params.target.actif !== params.actif
+      ? params.actif
+        ? 'ACTIVATION'
+        : 'DESACTIVATION'
+      : 'MODIFICATION';
+
+  addAuditToBatch(batch, {
+    entrepriseId: params.entrepriseId,
+    acteurUid: params.actor.uid,
+    acteurNom: params.actor.nom,
+    acteurRole: params.actor.role,
+    action,
+    module: 'Utilisateurs',
+    cibleId: params.target.uid,
+    cibleLabel: `${cleanNom} (${params.target.email})`,
+    details: `Rôle : ${params.role} · Statut : ${params.actif ? 'Actif' : 'Désactivé'}`,
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `entreprises/${params.entrepriseId}/utilisateurs/${params.target.uid}`
+    );
+  }
+}
+
+export async function updateEntrepriseProfile(params: {
+  entrepriseId: string;
+  actor: UtilisateurEntreprise;
+  updates: {
+    nom: string;
+    secteur: string;
+    adresse: string;
+    telephone: string;
+    email: string;
+    ifu: string;
+    rccm: string;
+    logoDataUrl?: string;
+    parametres: EntrepriseParametres;
+  };
+}): Promise<void> {
+  const now = serverTimestamp();
+  const batch = writeBatch(db);
+  const updatePayload: Record<string, unknown> = {
+    nom: params.updates.nom.trim(),
+    secteur: params.updates.secteur.trim(),
+    adresse: params.updates.adresse.trim(),
+    telephone: params.updates.telephone.trim(),
+    email: params.updates.email.trim(),
+    ifu: params.updates.ifu.trim(),
+    rccm: params.updates.rccm.trim(),
+    parametres: params.updates.parametres,
+    updatedAt: now,
+  };
+  if (params.updates.logoDataUrl !== undefined) {
+    updatePayload.logoDataUrl = params.updates.logoDataUrl;
+  }
+
+  batch.update(doc(db, 'entreprises', params.entrepriseId), updatePayload);
+
+  addAuditToBatch(batch, {
+    entrepriseId: params.entrepriseId,
+    acteurUid: params.actor.uid,
+    acteurNom: params.actor.nom,
+    acteurRole: params.actor.role,
+    action: 'MODIFICATION',
+    module: 'Paramètres',
+    cibleId: params.entrepriseId,
+    cibleLabel: params.updates.nom.trim(),
+    details: 'Mise à jour des informations, du logo et des paramètres entreprise.',
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `entreprises/${params.entrepriseId}`);
+  }
+}

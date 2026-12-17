@@ -1,0 +1,961 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  Edit2,
+  Eye,
+  FileSpreadsheet,
+  FileText,
+  RefreshCw,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { BRAND_COLORS } from '../lib/colorCodes';
+import {
+  comptabiliserPaieDuMois,
+  deleteBulletinPaie,
+  generateOrUpdateMonthPaies,
+  listPaies,
+  updateBulletinVariables,
+} from '../services/financeService';
+import {
+  exportToCsv,
+  generateBulletinPdf,
+  generateBulletinsGroupesPdf,
+  generateLivrePaiePdf,
+} from '../services/pdfService';
+import { listPresences } from '../services/presenceService';
+import { listSalaries } from '../services/salarieService';
+import {
+  BulletinPaie,
+  calculatePaieBreakdown,
+  formatDateFR,
+  formatFCFA,
+  getCurrentMonthISO,
+  getMonthLabelFR,
+  ROLE_PERMISSIONS,
+} from '../types';
+
+export function PaieModule() {
+  const { session } = useAuth();
+  const [bulletins, setBulletins] = useState<BulletinPaie[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [preparing, setPreparing] = useState(false);
+  const [comptabilising, setComptabilising] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
+  const [mois, setMois] = useState(getCurrentMonthISO());
+  const [search, setSearch] = useState('');
+
+  const [selectedBulletin, setSelectedBulletin] = useState<BulletinPaie | null>(null);
+  const [editingBulletin, setEditingBulletin] = useState<BulletinPaie | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<BulletinPaie | null>(null);
+
+  // État du formulaire d'ajustement des variables
+  const [vPrimeAnc, setVPrimeAnc] = useState(0);
+  const [vHsNombre, setVHsNombre] = useState(0);
+  const [vHsMontant, setVHsMontant] = useState(0);
+  const [vJoursAbs, setVJoursAbs] = useState(0);
+  const [vRetenueAbs, setVRetenueAbs] = useState(0);
+  const [vAutresRetenues, setVAutresRetenues] = useState(0);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const role = session?.utilisateur.role;
+  const access = role ? ROLE_PERMISSIONS[role].paie : 'none';
+  const canPrepare = access === 'write' || access === 'prepare';
+  const canComptabilise = access === 'write' || access === 'accountant';
+  const canDelete = access === 'write';
+
+  const loadPaies = useCallback(async () => {
+    if (!session || access === 'none') return;
+    setLoading(true);
+    setError(null);
+    try {
+      const list = await listPaies(session.entreprise.id);
+      setBulletins(list);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur lors du chargement des bulletins de paie.');
+    } finally {
+      setLoading(false);
+    }
+  }, [session, access]);
+
+  useEffect(() => {
+    void loadPaies();
+  }, [loadPaies]);
+
+  const monthBulletins = useMemo(() => {
+    return bulletins.filter((b) => {
+      if (mois && b.mois !== mois) return false;
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return (
+        b.nomComplet.toLowerCase().includes(q) ||
+        b.matricule.toLowerCase().includes(q) ||
+        b.poste.toLowerCase().includes(q) ||
+        b.departement.toLowerCase().includes(q)
+      );
+    });
+  }, [bulletins, mois, search]);
+
+  const allMonthBulletins = useMemo(
+    () => bulletins.filter((b) => b.mois === mois),
+    [bulletins, mois]
+  );
+
+  const stats = useMemo(() => {
+    const totalBrut = monthBulletins.reduce((s, b) => s + b.salaireBrut, 0);
+    const totalNet = monthBulletins.reduce((s, b) => s + b.netAPayer, 0);
+    const totalCout = monthBulletins.reduce((s, b) => s + b.coutEmployeur, 0);
+    const totalCnss = monthBulletins.reduce((s, b) => s + b.cnssSalarie + b.cnssEmployeur, 0);
+    const totalIrpp = monthBulletins.reduce((s, b) => s + b.irpp, 0);
+    const nbComptabilises = allMonthBulletins.filter((b) => b.comptabilise).length;
+    const toutComptabilise = allMonthBulletins.length > 0 && nbComptabilises === allMonthBulletins.length;
+    return {
+      totalBrut,
+      totalNet,
+      totalCout,
+      totalCnss,
+      totalIrpp,
+      nbComptabilises,
+      toutComptabilise,
+    };
+  }, [monthBulletins, allMonthBulletins]);
+
+  const editPreview = useMemo(() => {
+    if (!session || !editingBulletin) return null;
+    return calculatePaieBreakdown({
+      salaireBase: editingBulletin.salaireBase,
+      indemniteLogement: editingBulletin.indemniteLogement,
+      indemniteTransport: editingBulletin.indemniteTransport,
+      primeFonction: editingBulletin.primeFonction,
+      primeAnciennete: vPrimeAnc,
+      heuresSupMontant: vHsMontant,
+      retenueAbsences: vRetenueAbs,
+      autresRetenues: vAutresRetenues,
+      parametres: session.entreprise.parametres,
+    });
+  }, [
+    session,
+    editingBulletin,
+    vPrimeAnc,
+    vHsMontant,
+    vRetenueAbs,
+    vAutresRetenues,
+  ]);
+
+  if (!session || access === 'none') {
+    return (
+      <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm">
+        Vous n’avez pas accès au module Paie et Bulletins.
+      </div>
+    );
+  }
+
+  const handlePreparerPaie = async () => {
+    if (!canPrepare || !mois) return;
+    setPreparing(true);
+    setError(null);
+    setInfoMsg(null);
+    try {
+      const [salaries, presences] = await Promise.all([
+        listSalaries(session.entreprise.id, true),
+        listPresences(session.entreprise.id),
+      ]);
+      const count = await generateOrUpdateMonthPaies({
+        entreprise: session.entreprise,
+        actor: session.utilisateur,
+        mois,
+        salaries,
+        presences,
+        existingBulletins: bulletins,
+      });
+      if (count === 0) {
+        setInfoMsg(
+          `Aucun nouveau bulletin à générer pour ${getMonthLabelFR(mois)} (vérifiez qu’il existe des salariés actifs non encore comptabilisés).`
+        );
+      } else {
+        setInfoMsg(
+          `Paie de ${getMonthLabelFR(mois)} préparée : ${count} bulletin(s) généré(s) ou mis à jour.`
+        );
+      }
+      await loadPaies();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur lors de la préparation de la paie.');
+    } finally {
+      setPreparing(false);
+    }
+  };
+
+  const handleComptabiliser = async () => {
+    if (!canComptabilise || !mois) return;
+    setComptabilising(true);
+    setError(null);
+    setInfoMsg(null);
+    try {
+      const res = await comptabiliserPaieDuMois({
+        entrepriseId: session.entreprise.id,
+        actor: session.utilisateur,
+        mois,
+      });
+      setInfoMsg(
+        `Paie de ${getMonthLabelFR(mois)} comptabilisée en caisse/comptabilité (${res.count} bulletins · Nets : ${formatFCFA(res.totalNet)} · Charges CNSS/IRPP : ${formatFCFA(res.totalCharges)}).`
+      );
+      await loadPaies();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur lors de la comptabilisation.');
+    } finally {
+      setComptabilising(false);
+    }
+  };
+
+  const openEditModal = (b: BulletinPaie) => {
+    if (!canPrepare || b.comptabilise) return;
+    setEditingBulletin(b);
+    setVPrimeAnc(b.primeAnciennete);
+    setVHsNombre(b.heuresSupNombre);
+    setVHsMontant(b.heuresSupMontant);
+    setVJoursAbs(b.joursAbsence);
+    setVRetenueAbs(b.retenueAbsences);
+    setVAutresRetenues(b.autresRetenues);
+  };
+
+  const handleSaveVariables = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canPrepare || !editingBulletin) return;
+    setSavingEdit(true);
+    setError(null);
+    try {
+      await updateBulletinVariables({
+        entreprise: session.entreprise,
+        actor: session.utilisateur,
+        bulletin: editingBulletin,
+        primeAnciennete: Math.max(0, Math.round(vPrimeAnc)),
+        heuresSupNombre: Math.max(0, Number(vHsNombre) || 0),
+        heuresSupMontant: Math.max(0, Math.round(vHsMontant)),
+        joursAbsence: Math.max(0, Number(vJoursAbs) || 0),
+        retenueAbsences: Math.max(0, Math.round(vRetenueAbs)),
+        autresRetenues: Math.max(0, Math.round(vAutresRetenues)),
+      });
+      setEditingBulletin(null);
+      await loadPaies();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Impossible de mettre à jour le bulletin.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteBulletin = async () => {
+    if (!canDelete || !confirmDelete) return;
+    setError(null);
+    try {
+      await deleteBulletinPaie({
+        entrepriseId: session.entreprise.id,
+        actor: session.utilisateur,
+        bulletin: confirmDelete,
+      });
+      setConfirmDelete(null);
+      await loadPaies();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Suppression impossible.');
+    }
+  };
+
+  const handleExportCsv = () => {
+    exportToCsv(
+      `paie_${mois}.csv`,
+      [
+        'Mois',
+        'Matricule',
+        'Salarié',
+        'Poste',
+        'Département',
+        'Salaire Base',
+        'Logement',
+        'Transport',
+        'Prime Fonction',
+        'Prime Ancienneté',
+        'Heures Sup (FCFA)',
+        'Retenue Absences',
+        'Salaire Brut',
+        'CNSS Salarié',
+        'IRPP',
+        'Autres Retenues',
+        'Net à Payer',
+        'CNSS Employeur',
+        'Coût Employeur',
+        'Comptabilisé',
+      ],
+      monthBulletins.map((b) => [
+        b.mois,
+        b.matricule,
+        b.nomComplet,
+        b.poste,
+        b.departement,
+        b.salaireBase,
+        b.indemniteLogement,
+        b.indemniteTransport,
+        b.primeFonction,
+        b.primeAnciennete,
+        b.heuresSupMontant,
+        b.retenueAbsences,
+        b.salaireBrut,
+        b.cnssSalarie,
+        b.irpp,
+        b.autresRetenues,
+        b.netAPayer,
+        b.cnssEmployeur,
+        b.coutEmployeur,
+        b.comptabilise ? 'Oui' : 'Non',
+      ])
+    );
+  };
+
+  const { parametres } = session.entreprise;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+            Paie &amp; Bulletins ({getMonthLabelFR(mois)})
+          </h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Calcul automatique du brut, CNSS, IRPP progressif, net à payer, coût employeur et bulletins PDF.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {canPrepare && (
+            <button
+              type="button"
+              disabled={preparing || !mois || stats.toutComptabilise}
+              onClick={() => void handlePreparerPaie()}
+              className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium inline-flex items-center gap-2 disabled:opacity-50 ${BRAND_COLORS.primaryBtn}`}
+            >
+              <RefreshCw className={`w-4 h-4 ${preparing ? 'animate-spin' : ''}`} />
+              <span>{preparing ? 'Calcul en cours...' : 'Préparer / Recalculer la paie'}</span>
+            </button>
+          )}
+          {canComptabilise && (
+            <button
+              type="button"
+              disabled={
+                comptabilising ||
+                allMonthBulletins.length === 0 ||
+                stats.toutComptabilise
+              }
+              onClick={() => void handleComptabiliser()}
+              className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium inline-flex items-center gap-2 disabled:opacity-50 ${BRAND_COLORS.secondaryOutlineBtn}`}
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>
+                {stats.toutComptabilise
+                  ? 'Mois déjà comptabilisé'
+                  : comptabilising
+                    ? 'Comptabilisation...'
+                    : 'Comptabiliser en caisse'}
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Mention légale / validation comptable + paramètres appliqués */}
+      <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
+          <div>
+            <p className="font-semibold">
+              À faire valider par votre comptable — Barèmes paramétrables par entreprise
+            </p>
+            <p className="text-amber-800 dark:text-amber-300 mt-0.5">
+              CNSS salarié : {parametres.cnssSalariePct} % · CNSS employeur : {parametres.cnssEmployeurPct} % ·
+              Plafond : {formatFCFA(parametres.plafondCnss)} · Abattement IRPP : {parametres.abattementIrppPct} % ·
+              {parametres.baremeIrpp.length} tranches IRPP.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* KPIs Paie */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+          <p className="text-xs font-medium text-slate-500">Bulletins du mois</p>
+          <p className="text-2xl font-bold font-mono tabular-nums mt-1">{allMonthBulletins.length}</p>
+          <p className="text-xs text-slate-500 mt-1">
+            {stats.nbComptabilises} comptabilisé(s) · {allMonthBulletins.length - stats.nbComptabilises} en attente
+          </p>
+        </div>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+          <p className="text-xs font-medium text-slate-500">Total Salaires Bruts</p>
+          <p className="text-xl font-bold font-mono tabular-nums mt-1">{formatFCFA(stats.totalBrut)}</p>
+          <p className="text-xs text-slate-500 mt-1">
+            IRPP total : {formatFCFA(stats.totalIrpp)}
+          </p>
+        </div>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+          <p className="text-xs font-medium text-slate-500">Total Net à Payer</p>
+          <p className="text-xl font-bold font-mono tabular-nums mt-1 text-emerald-700 dark:text-emerald-400">
+            {formatFCFA(stats.totalNet)}
+          </p>
+          <p className="text-xs text-slate-500 mt-1">
+            CNSS (sal. + emp.) : {formatFCFA(stats.totalCnss)}
+          </p>
+        </div>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+          <p className="text-xs font-medium text-slate-500">Coût Total Employeur</p>
+          <p className="text-xl font-bold font-mono tabular-nums mt-1 text-[#1f4e93] dark:text-blue-300">
+            {formatFCFA(stats.totalCout)}
+          </p>
+          <p className="text-xs text-slate-500 mt-1">Brut + charges patronales</p>
+        </div>
+      </div>
+
+      {error && (
+        <div role="alert" className="p-4 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-sm text-red-700 dark:text-red-200">
+          {error}
+        </div>
+      )}
+
+      {infoMsg && (
+        <div className="p-4 rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 text-sm text-emerald-800 dark:text-emerald-200">
+          {infoMsg}
+        </div>
+      )}
+
+      {/* Filtres et Exports groupés */}
+      <div className="flex flex-col sm:flex-row gap-3 justify-between">
+        <div className="flex flex-wrap gap-2">
+          <input
+            type="month"
+            value={mois}
+            onChange={(e) => setMois(e.target.value)}
+            aria-label="Choisir le mois de paie"
+            className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm"
+          />
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Salarié, matricule, poste..."
+              className="w-full sm:w-64 min-h-[44px] pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={monthBulletins.length === 0}
+            onClick={handleExportCsv}
+            className="min-h-[44px] px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <Download className="w-4 h-4" />
+            <span>CSV</span>
+          </button>
+          <button
+            type="button"
+            disabled={monthBulletins.length === 0}
+            onClick={() => generateLivrePaiePdf(session.entreprise, monthBulletins, mois)}
+            className="min-h-[44px] px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <FileText className="w-4 h-4" />
+            <span>Livre de paie PDF</span>
+          </button>
+          <button
+            type="button"
+            disabled={monthBulletins.length === 0}
+            onClick={() => generateBulletinsGroupesPdf(session.entreprise, monthBulletins, mois)}
+            className="min-h-[44px] px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Bulletins PDF groupés</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Liste / Tableau des bulletins */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+        {loading ? (
+          <div className="py-8 text-center text-sm text-slate-500">Chargement des bulletins...</div>
+        ) : monthBulletins.length === 0 ? (
+          <div className="py-8 px-4 text-center text-sm text-slate-500">
+            Aucun bulletin généré pour {getMonthLabelFR(mois)}.
+            {canPrepare && ' Cliquez sur « Préparer / Recalculer la paie » pour générer les bulletins du mois.'}
+          </div>
+        ) : (
+          <>
+            {/* Cartes mobiles */}
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {monthBulletins.map((b) => (
+                <div key={b.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm text-slate-900 dark:text-white truncate">
+                        {b.nomComplet}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        <span className="font-mono">{b.matricule}</span> · {b.poste}
+                      </p>
+                    </div>
+                    <span
+                      className={`text-xs font-medium shrink-0 ${
+                        b.comptabilise
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-amber-700 dark:text-amber-400'
+                      }`}
+                    >
+                      {b.comptabilise ? 'Comptabilisé' : 'Préparé'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <span className="text-slate-500">Brut : </span>
+                      <span className="font-mono font-medium">{formatFCFA(b.salaireBrut)}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-slate-500">Net : </span>
+                      <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                        {formatFCFA(b.netAPayer)}
+                      </span>
+                    </div>
+                    <div className="text-slate-500 font-mono">CNSS : {formatFCFA(b.cnssSalarie)}</div>
+                    <div className="text-right text-slate-500 font-mono">IRPP : {formatFCFA(b.irpp)}</div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBulletin(b)}
+                      className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Détail</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => generateBulletinPdf(session.entreprise, b)}
+                      className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-[#1f4e93] dark:text-blue-300 inline-flex items-center gap-1.5"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Bulletin PDF</span>
+                    </button>
+                    {canPrepare && !b.comptabilise && (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(b)}
+                        aria-label="Modifier les variables"
+                        className="min-h-[40px] min-w-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {canDelete && !b.comptabilise && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(b)}
+                        aria-label="Supprimer le bulletin"
+                        className="min-h-[40px] min-w-[40px] px-2.5 rounded-lg border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 inline-flex items-center justify-center"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Tableau desktop */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    <th className="py-3 px-4">Salarié</th>
+                    <th className="py-3 px-4 text-right">Salaire brut</th>
+                    <th className="py-3 px-4 text-right">CNSS sal. · IRPP</th>
+                    <th className="py-3 px-4 text-right">Net à payer</th>
+                    <th className="py-3 px-4 text-right hidden lg:table-cell">Coût employeur</th>
+                    <th className="py-3 px-4">État</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                  {monthBulletins.map((b) => (
+                    <tr key={b.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-slate-900 dark:text-white">{b.nomComplet}</div>
+                        <div className="text-xs text-slate-500">
+                          <span className="font-mono">{b.matricule}</span> · {b.poste} · {b.modePaiement}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="font-mono tabular-nums font-medium">{formatFCFA(b.salaireBrut)}</div>
+                        {(b.primeAnciennete > 0 || b.heuresSupMontant > 0 || b.retenueAbsences > 0) && (
+                          <div className="text-xs text-slate-400">
+                            {b.primeAnciennete > 0 ? `+Anc. ` : ''}
+                            {b.heuresSupMontant > 0 ? `+HS ` : ''}
+                            {b.retenueAbsences > 0 ? `-Abs.` : ''}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                        <div>CNSS : {formatFCFA(b.cnssSalarie)}</div>
+                        <div>IRPP : {formatFCFA(b.irpp)}</div>
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
+                        {formatFCFA(b.netAPayer)}
+                      </td>
+                      <td className="py-3 px-4 text-right hidden lg:table-cell whitespace-nowrap">
+                        <div className="font-mono tabular-nums font-medium">{formatFCFA(b.coutEmployeur)}</div>
+                        <div className="text-xs text-slate-400 font-mono">
+                          Patr. {formatFCFA(b.cnssEmployeur)}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap text-xs">
+                        {b.comptabilise ? (
+                          <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                            Comptabilisé ({formatDateFR(b.dateComptabilisation)})
+                          </span>
+                        ) : (
+                          <span className="text-amber-700 dark:text-amber-400 font-medium">
+                            Préparé
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedBulletin(b)}
+                            aria-label="Voir le détail du bulletin"
+                            className="min-h-[40px] min-w-[40px] px-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => generateBulletinPdf(session.entreprise, b)}
+                            aria-label="Télécharger bulletin PDF"
+                            className="min-h-[40px] px-2.5 rounded-lg text-[#1f4e93] dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 inline-flex items-center gap-1 text-xs font-medium"
+                          >
+                            <FileText className="w-4 h-4" />
+                            <span>PDF</span>
+                          </button>
+                          {canPrepare && !b.comptabilise && (
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(b)}
+                              aria-label="Modifier les variables"
+                              className="min-h-[40px] min-w-[40px] px-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                          )}
+                          {canDelete && !b.comptabilise && (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDelete(b)}
+                              aria-label="Supprimer le bulletin"
+                              className="min-h-[40px] min-w-[40px] px-2 rounded-lg text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center justify-center"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Modal détail complet bulletin (Lecture pour tous rôles autorisés) */}
+      {selectedBulletin && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="w-full max-w-xl max-h-[92dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className={`text-xs font-semibold ${BRAND_COLORS.eyebrowText}`}>
+                  Bulletin de paie · {getMonthLabelFR(selectedBulletin.mois)}
+                </p>
+                <h3 className="text-lg font-bold mt-0.5">{selectedBulletin.nomComplet}</h3>
+                <p className="text-xs text-slate-500">
+                  {selectedBulletin.matricule} · {selectedBulletin.poste} ({selectedBulletin.departement})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedBulletin(null)}
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+              <div className="py-2 flex justify-between">
+                <span className="text-slate-600 dark:text-slate-300">Salaire de base</span>
+                <span className="font-mono tabular-nums">{formatFCFA(selectedBulletin.salaireBase)}</span>
+              </div>
+              <div className="py-2 flex justify-between">
+                <span className="text-slate-600 dark:text-slate-300">Indemnité de logement</span>
+                <span className="font-mono tabular-nums">{formatFCFA(selectedBulletin.indemniteLogement)}</span>
+              </div>
+              <div className="py-2 flex justify-between">
+                <span className="text-slate-600 dark:text-slate-300">Indemnité de transport</span>
+                <span className="font-mono tabular-nums">{formatFCFA(selectedBulletin.indemniteTransport)}</span>
+              </div>
+              <div className="py-2 flex justify-between">
+                <span className="text-slate-600 dark:text-slate-300">Prime de fonction</span>
+                <span className="font-mono tabular-nums">{formatFCFA(selectedBulletin.primeFonction)}</span>
+              </div>
+              <div className="py-2 flex justify-between">
+                <span className="text-slate-600 dark:text-slate-300">Prime d’ancienneté</span>
+                <span className="font-mono tabular-nums">{formatFCFA(selectedBulletin.primeAnciennete)}</span>
+              </div>
+              <div className="py-2 flex justify-between">
+                <span className="text-slate-600 dark:text-slate-300">
+                  Heures supplémentaires ({selectedBulletin.heuresSupNombre} h)
+                </span>
+                <span className="font-mono tabular-nums">{formatFCFA(selectedBulletin.heuresSupMontant)}</span>
+              </div>
+              <div className="py-2 flex justify-between text-red-600 dark:text-red-400">
+                <span>Retenue pour absences ({selectedBulletin.joursAbsence} j)</span>
+                <span className="font-mono tabular-nums">-{formatFCFA(selectedBulletin.retenueAbsences)}</span>
+              </div>
+              <div className="py-2.5 flex justify-between font-semibold">
+                <span>Salaire Brut</span>
+                <span className="font-mono tabular-nums">{formatFCFA(selectedBulletin.salaireBrut)}</span>
+              </div>
+              <div className="py-2 flex justify-between text-red-600 dark:text-red-400">
+                <span>CNSS Salarié (base {formatFCFA(selectedBulletin.baseCnss)})</span>
+                <span className="font-mono tabular-nums">-{formatFCFA(selectedBulletin.cnssSalarie)}</span>
+              </div>
+              <div className="py-2 flex justify-between text-red-600 dark:text-red-400">
+                <span>IRPP progressif (base {formatFCFA(selectedBulletin.baseImposableIrpp)})</span>
+                <span className="font-mono tabular-nums">-{formatFCFA(selectedBulletin.irpp)}</span>
+              </div>
+              {selectedBulletin.autresRetenues > 0 && (
+                <div className="py-2 flex justify-between text-red-600 dark:text-red-400">
+                  <span>Autres retenues / avances</span>
+                  <span className="font-mono tabular-nums">-{formatFCFA(selectedBulletin.autresRetenues)}</span>
+                </div>
+              )}
+              <div className="py-3 flex justify-between text-base font-bold text-emerald-700 dark:text-emerald-400">
+                <span>Net à payer ({selectedBulletin.modePaiement})</span>
+                <span className="font-mono tabular-nums">{formatFCFA(selectedBulletin.netAPayer)}</span>
+              </div>
+              <div className="py-2 flex justify-between text-xs text-slate-500">
+                <span>CNSS Patronale ({parametres.cnssEmployeurPct} %)</span>
+                <span className="font-mono tabular-nums">{formatFCFA(selectedBulletin.cnssEmployeur)}</span>
+              </div>
+              <div className="py-2 flex justify-between text-xs font-semibold text-slate-700 dark:text-slate-200">
+                <span>Coût total employeur</span>
+                <span className="font-mono tabular-nums">{formatFCFA(selectedBulletin.coutEmployeur)}</span>
+              </div>
+            </div>
+
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              Mention : Calcul indicatif selon barème paramétré — À faire valider par votre comptable.
+            </p>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedBulletin(null)}
+                className="min-h-[44px] px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-medium"
+              >
+                Fermer
+              </button>
+              <button
+                type="button"
+                onClick={() => generateBulletinPdf(session.entreprise, selectedBulletin)}
+                className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium inline-flex items-center gap-2 ${BRAND_COLORS.primaryBtn}`}
+              >
+                <FileText className="w-4 h-4" />
+                <span>Télécharger PDF</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal modification variables (Admin & RH uniquement, si non comptabilisé) */}
+      {editingBulletin && canPrepare && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-semibold">Ajuster les éléments variables</h3>
+                <p className="text-xs text-slate-500">
+                  {editingBulletin.nomComplet} · {getMonthLabelFR(editingBulletin.mois)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingBulletin(null)}
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveVariables} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium">Prime d’ancienneté (FCFA)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={500}
+                    value={vPrimeAnc}
+                    onChange={(e) => setVPrimeAnc(Number(e.target.value) || 0)}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium">Autres retenues / avances (FCFA)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={500}
+                    value={vAutresRetenues}
+                    onChange={(e) => setVAutresRetenues(Number(e.target.value) || 0)}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium">Heures supplémentaires (nombre)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.5}
+                    value={vHsNombre}
+                    onChange={(e) => {
+                      const h = Number(e.target.value) || 0;
+                      setVHsNombre(h);
+                      const tauxH = editingBulletin.salaireBase / 173.33;
+                      setVHsMontant(Math.round(h * tauxH * 1.25));
+                    }}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium">Montant heures sup. (FCFA)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={100}
+                    value={vHsMontant}
+                    onChange={(e) => setVHsMontant(Number(e.target.value) || 0)}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium">Jours d’absence</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.5}
+                    value={vJoursAbs}
+                    onChange={(e) => {
+                      const j = Number(e.target.value) || 0;
+                      setVJoursAbs(j);
+                      setVRetenueAbs(Math.round(j * (editingBulletin.salaireBase / 26)));
+                    }}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium">Retenue absences (FCFA)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={100}
+                    value={vRetenueAbs}
+                    onChange={(e) => setVRetenueAbs(Number(e.target.value) || 0)}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                  />
+                </div>
+              </div>
+
+              {editPreview && (
+                <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+                  <div className="flex justify-between">
+                    <span>Nouveau salaire brut :</span>
+                    <strong className="font-mono">{formatFCFA(editPreview.salaireBrut)}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>CNSS Salarié / IRPP :</span>
+                    <strong className="font-mono">
+                      {formatFCFA(editPreview.cnssSalarie)} / {formatFCFA(editPreview.irpp)}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between text-emerald-700 dark:text-emerald-400 text-sm pt-1 border-t border-slate-200 dark:border-slate-700">
+                    <span>Net à payer recalculé :</span>
+                    <strong className="font-mono">{formatFCFA(editPreview.netAPayer)}</strong>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingBulletin(null)}
+                  className="min-h-[44px] px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-medium"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium ${BRAND_COLORS.primaryBtn}`}
+                >
+                  {savingEdit ? 'Recalcul...' : 'Enregistrer'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation suppression (Admin uniquement) */}
+      {confirmDelete && canDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+            <h3 className="text-lg font-semibold">Supprimer ce bulletin ?</h3>
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              {confirmDelete.nomComplet} ({getMonthLabelFR(confirmDelete.mois)}).
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(null)}
+                className="min-h-[44px] px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-medium"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDeleteBulletin()}
+                className="min-h-[44px] px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-medium"
+              >
+                Supprimer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

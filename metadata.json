@@ -1,0 +1,6 @@
+{
+  "name": "KoraPME — Gestion RH, Paie & Guérite",
+  "description": "Plateforme cloud multi-entreprises de gestion RH, paie FCFA, comptabilité et contrôle d'accès (guérite) pour les PME d'Afrique francophone.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

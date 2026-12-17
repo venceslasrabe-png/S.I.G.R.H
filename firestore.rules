@@ -1,0 +1,601 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------------------
+    // 0. Filet de sécurité global (refus par défaut)
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. Primitives globales et gardes
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRole(role) {
+      return role in ['admin', 'comptable', 'rh', 'dg', 'dt', 'guerite'];
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // Source de vérité RBAC par entreprise (1 lecture cachée par requête)
+    function memberPath(entrepriseId) {
+      return /databases/$(database)/documents/entreprises/$(entrepriseId)/utilisateurs/$(request.auth.uid);
+    }
+
+    function isMember(entrepriseId) {
+      return isSignedIn() && exists(memberPath(entrepriseId));
+    }
+
+    function memberData(entrepriseId) {
+      return get(memberPath(entrepriseId)).data;
+    }
+
+    function isActiveMember(entrepriseId) {
+      return isMember(entrepriseId)
+        && memberData(entrepriseId).actif == true
+        && memberData(entrepriseId).entrepriseId == entrepriseId;
+    }
+
+    function hasRole(entrepriseId, roles) {
+      return isActiveMember(entrepriseId) && memberData(entrepriseId).role in roles;
+    }
+
+    function isAdmin(entrepriseId) {
+      return hasRole(entrepriseId, ['admin']);
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Validateurs de schéma stricts (Anti-Update-Gap & Anti-Shadow-Field)
+    // -------------------------------------------------------------------------
+    function isValidUserPayload(data, userId) {
+      return data.keys().hasAll(['uid', 'entrepriseId', 'role', 'nom', 'email', 'actif', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'entrepriseId', 'role', 'nom', 'email', 'actif', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && isValidId(data.entrepriseId)
+        && isValidRole(data.role)
+        && data.nom is string && data.nom.size() >= 2 && data.nom.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.actif is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParametres(p) {
+      return p is map
+        && p.keys().hasAll([
+          'heureArriveeAttendue', 'toleranceRetardMin', 'heureFermetureSite',
+          'cnssSalariePct', 'cnssEmployeurPct', 'plafondCnss', 'abattementIrppPct', 'baremeIrpp'
+        ])
+        && p.keys().hasOnly([
+          'heureArriveeAttendue', 'toleranceRetardMin', 'heureFermetureSite',
+          'cnssSalariePct', 'cnssEmployeurPct', 'plafondCnss', 'abattementIrppPct', 'baremeIrpp'
+        ])
+        && p.heureArriveeAttendue is string && p.heureArriveeAttendue.size() == 5
+        && p.toleranceRetardMin is number && p.toleranceRetardMin >= 0 && p.toleranceRetardMin <= 180
+        && p.heureFermetureSite is string && p.heureFermetureSite.size() == 5
+        && p.cnssSalariePct is number && p.cnssSalariePct >= 0 && p.cnssSalariePct <= 50
+        && p.cnssEmployeurPct is number && p.cnssEmployeurPct >= 0 && p.cnssEmployeurPct <= 60
+        && p.plafondCnss is number && p.plafondCnss >= 0 && p.plafondCnss <= 100000000
+        && p.abattementIrppPct is number && p.abattementIrppPct >= 0 && p.abattementIrppPct <= 80
+        && p.baremeIrpp is list && p.baremeIrpp.size() >= 1 && p.baremeIrpp.size() <= 10
+        && p.baremeIrpp[0] is map;
+    }
+
+    function isValidEntreprise(data, entrepriseId) {
+      return data.keys().hasAll(['id', 'nom', 'devise', 'ownerId', 'ownerEmail', 'parametres', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'nom', 'secteur', 'adresse', 'telephone', 'email', 'ifu', 'rccm', 'logoDataUrl', 'devise', 'ownerId', 'ownerEmail', 'parametres', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == entrepriseId
+        && data.nom is string && data.nom.size() >= 2 && data.nom.size() <= 160
+        && isOptString(data, 'secteur', 120)
+        && isOptString(data, 'adresse', 250)
+        && isOptString(data, 'telephone', 40)
+        && isOptString(data, 'email', 180)
+        && isOptString(data, 'ifu', 60)
+        && isOptString(data, 'rccm', 60)
+        && isOptString(data, 'logoDataUrl', 150000)
+        && (!('logoDataUrl' in data) || data.logoDataUrl == '' || data.logoDataUrl.matches('^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$'))
+        && data.devise == 'FCFA'
+        && isValidId(data.ownerId)
+        && data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 180
+        && isValidParametres(data.parametres)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAudit(data, auditId, entrepriseId) {
+      return data.keys().hasAll(['id', 'entrepriseId', 'acteurUid', 'acteurNom', 'acteurRole', 'action', 'module', 'cibleId', 'cibleLabel', 'createdAt'])
+        && data.keys().hasOnly(['id', 'entrepriseId', 'acteurUid', 'acteurNom', 'acteurRole', 'action', 'module', 'cibleId', 'cibleLabel', 'details', 'createdAt'])
+        && isValidId(data.id) && data.id == auditId
+        && isValidId(data.entrepriseId) && data.entrepriseId == entrepriseId
+        && isValidId(data.acteurUid) && data.acteurUid == request.auth.uid
+        && data.acteurNom is string && data.acteurNom.size() >= 1 && data.acteurNom.size() <= 120
+        && isValidRole(data.acteurRole)
+        && data.action in ['CREATION', 'MODIFICATION', 'SUPPRESSION', 'ACTIVATION', 'DESACTIVATION', 'CORRECTION']
+        && data.module is string && data.module.size() >= 2 && data.module.size() <= 60
+        && data.cibleId is string && data.cibleId.size() >= 1 && data.cibleId.size() <= 128
+        && data.cibleLabel is string && data.cibleLabel.size() >= 1 && data.cibleLabel.size() <= 200
+        && isOptString(data, 'details', 500)
+        && data.createdAt == request.time;
+    }
+
+    function isValidSalarie(data, salarieId, entrepriseId) {
+      return data.keys().hasAll([
+          'id', 'entrepriseId', 'matricule', 'nom', 'prenoms', 'sexe',
+          'poste', 'departement', 'typeContrat', 'dateEmbauche', 'statut', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'entrepriseId', 'matricule', 'nom', 'prenoms', 'sexe',
+          'dateNaissance', 'lieuNaissance', 'nationalite', 'situationMatrimoniale', 'nombreEnfants',
+          'poste', 'departement', 'typeContrat', 'dateEmbauche', 'dateFinContrat', 'statut',
+          'telephone', 'email', 'adresse', 'numeroCnss', 'personneContactUrgence',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == salarieId
+        && isValidId(data.entrepriseId) && data.entrepriseId == entrepriseId
+        && data.matricule is string && data.matricule.size() >= 2 && data.matricule.size() <= 32
+        && data.nom is string && data.nom.size() >= 1 && data.nom.size() <= 80
+        && data.prenoms is string && data.prenoms.size() >= 1 && data.prenoms.size() <= 120
+        && data.sexe in ['M', 'F']
+        && isOptString(data, 'dateNaissance', 20)
+        && isOptString(data, 'lieuNaissance', 100)
+        && isOptString(data, 'nationalite', 80)
+        && (!('situationMatrimoniale' in data) || data.situationMatrimoniale in ['Célibataire', 'Marié(e)', 'Divorcé(e)', 'Veuf(ve)'])
+        && (!('nombreEnfants' in data) || (data.nombreEnfants is number && data.nombreEnfants >= 0 && data.nombreEnfants <= 30))
+        && data.poste is string && data.poste.size() >= 2 && data.poste.size() <= 120
+        && data.departement is string && data.departement.size() >= 2 && data.departement.size() <= 100
+        && data.typeContrat in ['CDI', 'CDD', 'Stage', 'Prestation', 'Journalier']
+        && data.dateEmbauche is string && data.dateEmbauche.size() >= 8 && data.dateEmbauche.size() <= 20
+        && isOptString(data, 'dateFinContrat', 20)
+        && data.statut in ['Actif', 'En congé', 'Suspendu', 'Sorti']
+        && isOptString(data, 'telephone', 40)
+        && isOptString(data, 'email', 180)
+        && isOptString(data, 'adresse', 250)
+        && isOptString(data, 'numeroCnss', 50)
+        && isOptString(data, 'personneContactUrgence', 180)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSalarieRemuneration(data, salarieId, entrepriseId) {
+      return data.keys().hasAll([
+          'salarieId', 'entrepriseId', 'salaireBase', 'indemniteLogement',
+          'indemniteTransport', 'primeFonction', 'modePaiement', 'devise', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'salarieId', 'entrepriseId', 'salaireBase', 'indemniteLogement',
+          'indemniteTransport', 'primeFonction', 'modePaiement', 'banque', 'rib',
+          'numeroMobileMoney', 'devise', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.salarieId) && data.salarieId == salarieId
+        && isValidId(data.entrepriseId) && data.entrepriseId == entrepriseId
+        && data.salaireBase is number && data.salaireBase >= 0 && data.salaireBase <= 500000000
+        && data.indemniteLogement is number && data.indemniteLogement >= 0 && data.indemniteLogement <= 100000000
+        && data.indemniteTransport is number && data.indemniteTransport >= 0 && data.indemniteTransport <= 100000000
+        && data.primeFonction is number && data.primeFonction >= 0 && data.primeFonction <= 100000000
+        && data.modePaiement in ['Virement', 'Mobile Money', 'Espèces', 'Chèque']
+        && isOptString(data, 'banque', 100)
+        && isOptString(data, 'rib', 80)
+        && isOptString(data, 'numeroMobileMoney', 40)
+        && data.devise == 'FCFA'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnnuaireGuerite(data, salarieId, entrepriseId) {
+      return data.keys().hasAll(['salarieId', 'entrepriseId', 'matricule', 'nomComplet', 'poste', 'departement', 'statut', 'updatedAt'])
+        && data.keys().hasOnly(['salarieId', 'entrepriseId', 'matricule', 'nomComplet', 'poste', 'departement', 'statut', 'updatedAt'])
+        && isValidId(data.salarieId) && data.salarieId == salarieId
+        && isValidId(data.entrepriseId) && data.entrepriseId == entrepriseId
+        && data.matricule is string && data.matricule.size() >= 2 && data.matricule.size() <= 32
+        && data.nomComplet is string && data.nomComplet.size() >= 2 && data.nomComplet.size() <= 200
+        && data.poste is string && data.poste.size() >= 2 && data.poste.size() <= 120
+        && data.departement is string && data.departement.size() >= 2 && data.departement.size() <= 100
+        && data.statut in ['Actif', 'En congé', 'Suspendu', 'Sorti']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDepartement(data, deptId, entrepriseId) {
+      return data.keys().hasAll(['id', 'entrepriseId', 'nom', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'entrepriseId', 'nom', 'code', 'description', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == deptId
+        && isValidId(data.entrepriseId) && data.entrepriseId == entrepriseId
+        && data.nom is string && data.nom.size() >= 2 && data.nom.size() <= 100
+        && isOptString(data, 'code', 20)
+        && isOptString(data, 'description', 250)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Collection globale de routage utilisateur (/users/{userId})
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow list: if false;
+
+      allow get: if isSignedIn() && isValidId(userId) && (
+        request.auth.uid == userId ||
+        (resource != null && isAdmin(existing().entrepriseId))
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserPayload(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            request.auth.uid == userId
+            && incoming().role == 'admin'
+            && incoming().actif == true
+            && existsAfter(/databases/$(database)/documents/entreprises/$(incoming().entrepriseId))
+            && getAfter(/databases/$(database)/documents/entreprises/$(incoming().entrepriseId)).data.ownerId == request.auth.uid
+          )
+          ||
+          (
+            isAdmin(incoming().entrepriseId)
+            && existsAfter(/databases/$(database)/documents/entreprises/$(incoming().entrepriseId)/utilisateurs/$(userId))
+          )
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserPayload(incoming(), userId)
+        && isAdmin(existing().entrepriseId)
+        && incoming().uid == existing().uid
+        && incoming().entrepriseId == existing().entrepriseId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'nom', 'actif', 'updatedAt'])
+        && (userId != get(/databases/$(database)/documents/entreprises/$(existing().entrepriseId)).data.ownerId || (incoming().role == 'admin' && incoming().actif == true));
+
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. Espace isolé par entreprise (/entreprises/{entrepriseId})
+    // -------------------------------------------------------------------------
+    match /entreprises/{entrepriseId} {
+      allow list: if false;
+
+      allow get: if isSignedIn()
+        && isValidId(entrepriseId)
+        && isActiveMember(entrepriseId);
+
+      allow create: if isSignedIn()
+        && isValidId(entrepriseId)
+        && isValidEntreprise(incoming(), entrepriseId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/entreprises/$(entrepriseId)/utilisateurs/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/entreprises/$(entrepriseId)/utilisateurs/$(request.auth.uid)).data.role == 'admin'
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid));
+
+      allow update: if isSignedIn()
+        && isValidId(entrepriseId)
+        && isValidEntreprise(incoming(), entrepriseId)
+        && isAdmin(entrepriseId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerEmail == existing().ownerEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'nom', 'secteur', 'adresse', 'telephone', 'email', 'ifu', 'rccm', 'logoDataUrl', 'parametres', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+
+      // 4.1 Utilisateurs de l'entreprise (Admin uniquement, sauf lecture de sa propre fiche)
+      match /utilisateurs/{userId} {
+        allow get: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(userId)
+          && (
+            (request.auth.uid == userId && isMember(entrepriseId))
+            || isAdmin(entrepriseId)
+          );
+
+        allow list: if isSignedIn()
+          && isAdmin(entrepriseId)
+          && existing().entrepriseId == entrepriseId;
+
+        allow create: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(userId)
+          && isValidUserPayload(incoming(), userId)
+          && incoming().entrepriseId == entrepriseId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (
+              request.auth.uid == userId
+              && incoming().role == 'admin'
+              && incoming().actif == true
+              && existsAfter(/databases/$(database)/documents/entreprises/$(entrepriseId))
+              && getAfter(/databases/$(database)/documents/entreprises/$(entrepriseId)).data.ownerId == request.auth.uid
+            )
+            ||
+            (
+              isAdmin(entrepriseId)
+              && existsAfter(/databases/$(database)/documents/users/$(userId))
+            )
+          );
+
+        allow update: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(userId)
+          && isValidUserPayload(incoming(), userId)
+          && isAdmin(entrepriseId)
+          && incoming().uid == existing().uid
+          && incoming().entrepriseId == existing().entrepriseId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'nom', 'actif', 'updatedAt'])
+          && (userId != get(/databases/$(database)/documents/entreprises/$(entrepriseId)).data.ownerId || (incoming().role == 'admin' && incoming().actif == true));
+
+        allow delete: if false;
+      }
+
+      // 4.2 Journal d'audit immuable (Lecture Admin uniquement, écriture par membres actifs)
+      match /audit/{auditId} {
+        allow get: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(auditId)
+          && isAdmin(entrepriseId);
+
+        allow list: if isSignedIn()
+          && isAdmin(entrepriseId)
+          && existing().entrepriseId == entrepriseId;
+
+        allow create: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(auditId)
+          && isValidAudit(incoming(), auditId, entrepriseId)
+          && isActiveMember(entrepriseId)
+          && incoming().acteurRole == memberData(entrepriseId).role;
+
+        allow update, delete: if false;
+      }
+
+      // 4.3 Salariés — Fiche administrative (Admin, RH : Tout ; Comptable, DG, DT : Lecture ; Guérite : Non)
+      match /salaries/{salarieId} {
+        allow get: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(salarieId)
+          && hasRole(entrepriseId, ['admin', 'comptable', 'rh', 'dg', 'dt']);
+
+        allow list: if isSignedIn()
+          && hasRole(entrepriseId, ['admin', 'comptable', 'rh', 'dg', 'dt'])
+          && existing().entrepriseId == entrepriseId;
+
+        allow create: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(salarieId)
+          && isValidSalarie(incoming(), salarieId, entrepriseId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasRole(entrepriseId, ['admin', 'rh']);
+
+        allow update: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(salarieId)
+          && isValidSalarie(incoming(), salarieId, entrepriseId)
+          && hasRole(entrepriseId, ['admin', 'rh'])
+          && incoming().id == existing().id
+          && incoming().entrepriseId == existing().entrepriseId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'matricule', 'nom', 'prenoms', 'sexe', 'dateNaissance', 'lieuNaissance',
+            'nationalite', 'situationMatrimoniale', 'nombreEnfants', 'poste', 'departement',
+            'typeContrat', 'dateEmbauche', 'dateFinContrat', 'statut', 'telephone',
+            'email', 'adresse', 'numeroCnss', 'personneContactUrgence', 'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(salarieId)
+          && hasRole(entrepriseId, ['admin', 'rh']);
+      }
+
+      // 4.4 Salariés — Rémunération (INTERDIT au DT et à la Guérite)
+      match /salaries_remuneration/{salarieId} {
+        allow get: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(salarieId)
+          && hasRole(entrepriseId, ['admin', 'comptable', 'rh', 'dg']);
+
+        allow list: if isSignedIn()
+          && hasRole(entrepriseId, ['admin', 'comptable', 'rh', 'dg'])
+          && existing().entrepriseId == entrepriseId;
+
+        allow create: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(salarieId)
+          && isValidSalarieRemuneration(incoming(), salarieId, entrepriseId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasRole(entrepriseId, ['admin', 'rh']);
+
+        allow update: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(salarieId)
+          && isValidSalarieRemuneration(incoming(), salarieId, entrepriseId)
+          && hasRole(entrepriseId, ['admin', 'rh'])
+          && incoming().salarieId == existing().salarieId
+          && incoming().entrepriseId == existing().entrepriseId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'salaireBase', 'indemniteLogement', 'indemniteTransport', 'primeFonction',
+            'modePaiement', 'banque', 'rib', 'numeroMobileMoney', 'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(salarieId)
+          && hasRole(entrepriseId, ['admin', 'rh']);
+      }
+
+      // 4.5 Annuaire minimal pour la guérite (sans salaire ni PII)
+      match /annuaire_guerite/{salarieId} {
+        allow get: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(salarieId)
+          && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt', 'guerite']);
+
+        allow list: if isSignedIn()
+          && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt', 'guerite'])
+          && existing().entrepriseId == entrepriseId;
+
+        allow create, update: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(salarieId)
+          && isValidAnnuaireGuerite(incoming(), salarieId, entrepriseId)
+          && incoming().updatedAt == request.time
+          && hasRole(entrepriseId, ['admin', 'rh']);
+
+        allow delete: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(salarieId)
+          && hasRole(entrepriseId, ['admin', 'rh']);
+      }
+
+      // 4.6 Départements (Gestion exclusivement Administrateur, lecture back-office)
+      match /departements/{deptId} {
+        allow get: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(deptId)
+          && hasRole(entrepriseId, ['admin', 'comptable', 'rh', 'dg', 'dt']);
+
+        allow list: if isSignedIn()
+          && hasRole(entrepriseId, ['admin', 'comptable', 'rh', 'dg', 'dt'])
+          && existing().entrepriseId == entrepriseId;
+
+        allow create: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(deptId)
+          && isValidDepartement(incoming(), deptId, entrepriseId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isAdmin(entrepriseId);
+
+        allow update: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(deptId)
+          && isValidDepartement(incoming(), deptId, entrepriseId)
+          && isAdmin(entrepriseId)
+          && incoming().id == existing().id
+          && incoming().entrepriseId == existing().entrepriseId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['nom', 'code', 'description', 'updatedAt']);
+
+        allow delete: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(deptId)
+          && isAdmin(entrepriseId);
+      }
+
+      // -----------------------------------------------------------------------
+      // 5. Collections des modules suivants (verrouillées par matrice des rôles)
+      // -----------------------------------------------------------------------
+      match /conges/{docId} {
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt']) && existing().entrepriseId == entrepriseId;
+        allow create, update: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']) && incoming().entrepriseId == entrepriseId;
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']);
+      }
+
+      match /formations/{docId} {
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt']) && existing().entrepriseId == entrepriseId;
+        allow create, update: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']) && incoming().entrepriseId == entrepriseId;
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']);
+      }
+
+      match /evaluations/{docId} {
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt']) && existing().entrepriseId == entrepriseId;
+        allow create, update: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']) && incoming().entrepriseId == entrepriseId;
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']);
+      }
+
+      match /presences/{docId} {
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'rh', 'dg', 'dt', 'guerite']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'rh', 'dg', 'dt']) && existing().entrepriseId == entrepriseId;
+        allow create: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'guerite']) && incoming().entrepriseId == entrepriseId;
+        allow update: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && incoming().entrepriseId == existing().entrepriseId && (
+          hasRole(entrepriseId, ['admin', 'rh']) ||
+          (hasRole(entrepriseId, ['guerite']) && incoming().diff(existing()).affectedKeys().hasOnly(['heureSortie', 'updatedAt']))
+        );
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']);
+      }
+
+      match /candidatures/{docId} {
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'rh', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow create, update: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']) && incoming().entrepriseId == entrepriseId;
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']);
+      }
+
+      match /paies/{docId} {
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'rh', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'rh', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow create: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']) && incoming().entrepriseId == entrepriseId;
+        allow update: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && incoming().entrepriseId == existing().entrepriseId && (
+          hasRole(entrepriseId, ['admin', 'rh']) ||
+          (hasRole(entrepriseId, ['comptable']) && incoming().diff(existing()).affectedKeys().hasOnly(['comptabilise', 'ecritureId', 'dateComptabilisation', 'updatedAt']))
+        );
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && isAdmin(entrepriseId);
+      }
+
+      match /tiers/{docId} {
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow create, update: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable']) && incoming().entrepriseId == entrepriseId;
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable']);
+      }
+
+      match /ecritures/{docId} {
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow create, update: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable']) && incoming().entrepriseId == entrepriseId;
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable']);
+      }
+
+      match /guerite/{docId} {
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt', 'guerite']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt', 'guerite']) && existing().entrepriseId == entrepriseId;
+        allow create: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'guerite']) && incoming().entrepriseId == entrepriseId && incoming().heureEntree == request.time;
+        allow update: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && incoming().entrepriseId == existing().entrepriseId && (
+          hasRole(entrepriseId, ['admin', 'rh']) ||
+          (hasRole(entrepriseId, ['guerite']) && existing().statut == 'sur_site' && incoming().statut == 'sorti' && incoming().heureSortie == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['statut', 'heureSortie', 'observationsSortie', 'agentSortieNom', 'updatedAt']))
+        );
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && isAdmin(entrepriseId);
+      }
+    }
+  }
+}

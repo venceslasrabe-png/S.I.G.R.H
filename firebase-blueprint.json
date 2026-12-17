@@ -1,0 +1,762 @@
+{
+  "entities": {
+    "UserLookup": {
+      "title": "UserLookup",
+      "description": "Index de routage multi-entreprises reliant un compte Firebase Auth à son entreprise et son rôle.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entrepriseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "comptable", "rh", "dg", "dt", "guerite"]
+        },
+        "nom": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180
+        },
+        "actif": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "entrepriseId", "role", "nom", "email", "actif", "createdAt", "updatedAt"]
+    },
+    "Entreprise": {
+      "title": "Entreprise",
+      "description": "Espace isolé d'une PME cliente avec ses paramètres généraux, horaires et fiscaux/sociaux.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nom": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "secteur": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "adresse": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "telephone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180
+        },
+        "ifu": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "rccm": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "logoDataUrl": {
+          "type": "string",
+          "maxLength": 150000
+        },
+        "devise": {
+          "type": "string",
+          "enum": ["FCFA"]
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180
+        },
+        "parametres": {
+          "type": "object",
+          "description": "Paramètres horaires, fermeture guérite et barèmes paie (CNSS/IRPP)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "nom", "devise", "ownerId", "ownerEmail", "parametres", "createdAt", "updatedAt"]
+    },
+    "EntrepriseUtilisateur": {
+      "title": "EntrepriseUtilisateur",
+      "description": "Collaborateur appartenant à une entreprise avec son rôle applicatif et son statut actif.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entrepriseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "comptable", "rh", "dg", "dt", "guerite"]
+        },
+        "nom": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180
+        },
+        "actif": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "entrepriseId", "role", "nom", "email", "actif", "createdAt", "updatedAt"]
+    },
+    "Departement": {
+      "title": "Departement",
+      "description": "Département ou service de l'entreprise enregistré exclusivement par l'administrateur.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entrepriseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nom": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "entrepriseId", "nom", "createdAt", "updatedAt"]
+    },
+    "AuditEntry": {
+      "title": "AuditEntry",
+      "description": "Journal d'audit immuable traçant toute création, modification ou suppression.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entrepriseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "acteurUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "acteurNom": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "acteurRole": {
+          "type": "string",
+          "enum": ["admin", "comptable", "rh", "dg", "dt", "guerite"]
+        },
+        "action": {
+          "type": "string",
+          "enum": ["CREATION", "MODIFICATION", "SUPPRESSION", "ACTIVATION", "DESACTIVATION", "CORRECTION"]
+        },
+        "module": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "cibleId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "cibleLabel": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "entrepriseId", "acteurUid", "acteurNom", "acteurRole", "action", "module", "cibleId", "cibleLabel", "createdAt"]
+    },
+    "Salarie": {
+      "title": "Salarie",
+      "description": "Fiche administrative et RH d'un salarié (hors données salariales).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entrepriseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "matricule": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "nom": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "prenoms": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "sexe": {
+          "type": "string",
+          "enum": ["M", "F"]
+        },
+        "dateNaissance": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "lieuNaissance": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "nationalite": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "situationMatrimoniale": {
+          "type": "string",
+          "enum": ["Célibataire", "Marié(e)", "Divorcé(e)", "Veuf(ve)"]
+        },
+        "nombreEnfants": {
+          "type": "number"
+        },
+        "poste": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "departement": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "typeContrat": {
+          "type": "string",
+          "enum": ["CDI", "CDD", "Stage", "Prestation", "Journalier"]
+        },
+        "dateEmbauche": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20
+        },
+        "dateFinContrat": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "statut": {
+          "type": "string",
+          "enum": ["Actif", "En congé", "Suspendu", "Sorti"]
+        },
+        "telephone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "adresse": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "numeroCnss": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "personneContactUrgence": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "entrepriseId", "matricule", "nom", "prenoms", "sexe", "poste", "departement", "typeContrat", "dateEmbauche", "statut", "createdAt", "updatedAt"]
+    },
+    "SalarieRemuneration": {
+      "title": "SalarieRemuneration",
+      "description": "Données confidentielles de rémunération d'un salarié, inaccessibles au DT et à la Guérite.",
+      "type": "object",
+      "properties": {
+        "salarieId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entrepriseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "salaireBase": {
+          "type": "number"
+        },
+        "indemniteLogement": {
+          "type": "number"
+        },
+        "indemniteTransport": {
+          "type": "number"
+        },
+        "primeFonction": {
+          "type": "number"
+        },
+        "modePaiement": {
+          "type": "string",
+          "enum": ["Virement", "Mobile Money", "Espèces", "Chèque"]
+        },
+        "banque": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "rib": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "numeroMobileMoney": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "devise": {
+          "type": "string",
+          "enum": ["FCFA"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["salarieId", "entrepriseId", "salaireBase", "indemniteLogement", "indemniteTransport", "primeFonction", "modePaiement", "devise", "createdAt", "updatedAt"]
+    },
+    "AnnuaireGuerite": {
+      "title": "AnnuaireGuerite",
+      "description": "Projection minimale des salariés pour le sélecteur de pointage à la guérite (sans salaire ni PII).",
+      "type": "object",
+      "properties": {
+        "salarieId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entrepriseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "matricule": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "nomComplet": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "poste": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "departement": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "statut": {
+          "type": "string",
+          "enum": ["Actif", "En congé", "Suspendu", "Sorti"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["salarieId", "entrepriseId", "matricule", "nomComplet", "poste", "departement", "statut", "updatedAt"]
+    },
+    "Conge": {
+      "title": "Conge",
+      "description": "Demande de congé ou d'absence avec calcul de jours ouvrés et workflow d'approbation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salarieId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "matricule": { "type": "string", "maxLength": 32 },
+        "nomComplet": { "type": "string", "maxLength": 200 },
+        "departement": { "type": "string", "maxLength": 100 },
+        "type": { "type": "string", "enum": ["Annuel", "Maladie", "Maternité/Paternité", "Permission", "Sans solde"] },
+        "dateDebut": { "type": "string", "maxLength": 20 },
+        "dateFin": { "type": "string", "maxLength": 20 },
+        "joursOuvres": { "type": "number" },
+        "motif": { "type": "string", "maxLength": 500 },
+        "statut": { "type": "string", "enum": ["En attente", "Approuvé", "Refusé"] },
+        "decideurNom": { "type": "string", "maxLength": 120 },
+        "commentaireDecision": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "salarieId", "nomComplet", "type", "dateDebut", "dateFin", "joursOuvres", "statut"]
+    },
+    "Presence": {
+      "title": "Presence",
+      "description": "Pointage journalier d'un salarié alimenté automatiquement par la guérite ou saisi par les RH.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salarieId": { "type": "string", "maxLength": 128 },
+        "matricule": { "type": "string", "maxLength": 32 },
+        "nomComplet": { "type": "string", "maxLength": 200 },
+        "departement": { "type": "string", "maxLength": 100 },
+        "dateJour": { "type": "string", "maxLength": 20 },
+        "mois": { "type": "string", "maxLength": 10 },
+        "statut": { "type": "string", "enum": ["Présent", "Retard", "Absent", "Congé", "Mission"] },
+        "heureArrivee": { "type": "string", "maxLength": 10 },
+        "heureSortie": { "type": "string", "maxLength": 10 },
+        "retardMinutes": { "type": "number" },
+        "heuresSup": { "type": "number" },
+        "source": { "type": "string", "enum": ["guerite", "manuel"] },
+        "observations": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "salarieId", "dateJour", "mois", "statut", "source"]
+    },
+    "Formation": {
+      "title": "Formation",
+      "description": "Action du plan de formation avec budget FCFA, participants et statut.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "titre": { "type": "string", "maxLength": 200 },
+        "organisme": { "type": "string", "maxLength": 160 },
+        "formateur": { "type": "string", "maxLength": 120 },
+        "dateDebut": { "type": "string", "maxLength": 20 },
+        "dateFin": { "type": "string", "maxLength": 20 },
+        "budget": { "type": "number" },
+        "statut": { "type": "string", "enum": ["Planifiée", "En cours", "Terminée", "Annulée"] },
+        "observations": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "titre", "organisme", "dateDebut", "dateFin", "budget", "statut"]
+    },
+    "Evaluation": {
+      "title": "Evaluation",
+      "description": "Évaluation annuelle ou périodique d'un salarié sur 5 critères notés de 1 à 5.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salarieId": { "type": "string", "maxLength": 128 },
+        "matricule": { "type": "string", "maxLength": 32 },
+        "nomComplet": { "type": "string", "maxLength": 200 },
+        "poste": { "type": "string", "maxLength": 120 },
+        "periode": { "type": "string", "maxLength": 60 },
+        "evaluateurNom": { "type": "string", "maxLength": 120 },
+        "moyenne": { "type": "number" },
+        "appreciation": { "type": "string", "maxLength": 60 },
+        "commentaires": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "salarieId", "nomComplet", "periode", "moyenne", "appreciation"]
+    },
+    "Candidature": {
+      "title": "Candidature",
+      "description": "Dossier de candidature suivi dans le pipeline Kanban de recrutement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nomComplet": { "type": "string", "maxLength": 160 },
+        "posteVise": { "type": "string", "maxLength": 120 },
+        "departement": { "type": "string", "maxLength": 100 },
+        "telephone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 180 },
+        "source": { "type": "string", "maxLength": 80 },
+        "pretentionSalariale": { "type": "number" },
+        "etape": { "type": "string", "enum": ["Nouveau", "Présélection", "Entretien", "Offre", "Embauché", "Refusé"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "nomComplet", "posteVise", "departement", "telephone", "etape"]
+    },
+    "Tiers": {
+      "title": "Tiers",
+      "description": "Fiche client ou fournisseur liée aux écritures comptables.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["Client", "Fournisseur"] },
+        "nom": { "type": "string", "maxLength": 160 },
+        "contactNom": { "type": "string", "maxLength": 120 },
+        "telephone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 180 },
+        "adresse": { "type": "string", "maxLength": 250 },
+        "ifu": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "type", "nom"]
+    },
+    "EcritureComptable": {
+      "title": "EcritureComptable",
+      "description": "Mouvement de caisse ou de banque en FCFA (entrée/sortie, pièce justificative et mode de règlement).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateOperation": { "type": "string", "maxLength": 20 },
+        "mois": { "type": "string", "maxLength": 10 },
+        "type": { "type": "string", "enum": ["Entrée", "Sortie"] },
+        "categorie": { "type": "string", "maxLength": 100 },
+        "modePaiement": { "type": "string", "enum": ["Virement", "Mobile Money", "Espèces", "Chèque"] },
+        "numeroPiece": { "type": "string", "maxLength": 60 },
+        "libelle": { "type": "string", "maxLength": 250 },
+        "montant": { "type": "number" },
+        "tiersId": { "type": "string", "maxLength": 128 },
+        "tiersNom": { "type": "string", "maxLength": 160 },
+        "paieMoisRef": { "type": "string", "maxLength": 20 },
+        "creeParNom": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "dateOperation", "mois", "type", "categorie", "modePaiement", "numeroPiece", "libelle", "montant"]
+    },
+    "BulletinPaie": {
+      "title": "BulletinPaie",
+      "description": "Bulletin de paie mensuel calculé en FCFA avec CNSS, IRPP progressif, net à payer et coût employeur.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mois": { "type": "string", "maxLength": 10 },
+        "salarieId": { "type": "string", "maxLength": 128 },
+        "matricule": { "type": "string", "maxLength": 32 },
+        "nomComplet": { "type": "string", "maxLength": 200 },
+        "poste": { "type": "string", "maxLength": 120 },
+        "departement": { "type": "string", "maxLength": 100 },
+        "modePaiement": { "type": "string", "enum": ["Virement", "Mobile Money", "Espèces", "Chèque"] },
+        "salaireBrut": { "type": "number" },
+        "cnssSalarie": { "type": "number" },
+        "cnssEmployeur": { "type": "number" },
+        "irpp": { "type": "number" },
+        "netAPayer": { "type": "number" },
+        "coutEmployeur": { "type": "number" },
+        "comptabilise": { "type": "boolean" },
+        "ecritureId": { "type": "string", "maxLength": 128 },
+        "dateComptabilisation": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "mois", "salarieId", "nomComplet", "salaireBrut", "netAPayer", "coutEmployeur", "comptabilise"]
+    },
+    "PassageGuerite": {
+      "title": "PassageGuerite",
+      "description": "Enregistrement d'entrée et sortie au poste de garde avec horodatage serveur.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categorie": { "type": "string", "enum": ["Salarié", "Visiteur", "Prestataire/Livreur", "Véhicule"] },
+        "salarieId": { "type": "string", "maxLength": 128 },
+        "nom": { "type": "string", "maxLength": 200 },
+        "societe": { "type": "string", "maxLength": 160 },
+        "personneVisitee": { "type": "string", "maxLength": 160 },
+        "motif": { "type": "string", "maxLength": 250 },
+        "numeroBadge": { "type": "string", "maxLength": 40 },
+        "plaqueVehicule": { "type": "string", "maxLength": 40 },
+        "statut": { "type": "string", "enum": ["sur_site", "sorti"] },
+        "dateJour": { "type": "string", "maxLength": 20 },
+        "heureEntree": { "type": "string", "format": "date-time" },
+        "heureSortie": { "type": "string", "format": "date-time" },
+        "agentEntreeNom": { "type": "string", "maxLength": 120 },
+        "agentSortieNom": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["id", "entrepriseId", "categorie", "nom", "statut", "dateJour", "heureEntree", "agentEntreeNom"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserLookup" },
+      "description": "Table de routage utilisateur vers entrepriseId et rôle"
+    },
+    "/entreprises/{entrepriseId}": {
+      "schema": { "$ref": "#/entities/Entreprise" },
+      "description": "Document racine d'une entreprise cliente"
+    },
+    "/entreprises/{entrepriseId}/utilisateurs/{userId}": {
+      "schema": { "$ref": "#/entities/EntrepriseUtilisateur" },
+      "description": "Membres autorisés de l'entreprise et leurs rôles"
+    },
+    "/entreprises/{entrepriseId}/departements/{departementId}": {
+      "schema": { "$ref": "#/entities/Departement" },
+      "description": "Départements de l'entreprise gérés uniquement par l'administrateur"
+    },
+    "/entreprises/{entrepriseId}/audit/{auditId}": {
+      "schema": { "$ref": "#/entities/AuditEntry" },
+      "description": "Journal d'audit immuable de l'entreprise"
+    },
+    "/entreprises/{entrepriseId}/salaries/{salarieId}": {
+      "schema": { "$ref": "#/entities/Salarie" },
+      "description": "Dossiers administratifs des salariés (sans rémunération)"
+    },
+    "/entreprises/{entrepriseId}/salaries_remuneration/{salarieId}": {
+      "schema": { "$ref": "#/entities/SalarieRemuneration" },
+      "description": "Rémunérations des salariés (accès interdit au DT et à la Guérite)"
+    },
+    "/entreprises/{entrepriseId}/annuaire_guerite/{salarieId}": {
+      "schema": { "$ref": "#/entities/AnnuaireGuerite" },
+      "description": "Liste allégée des salariés pour la guérite"
+    },
+    "/entreprises/{entrepriseId}/conges/{congeId}": {
+      "schema": { "$ref": "#/entities/Conge" },
+      "description": "Demandes de congés et décisions"
+    },
+    "/entreprises/{entrepriseId}/presences/{presenceId}": {
+      "schema": { "$ref": "#/entities/Presence" },
+      "description": "Pointages journaliers des salariés"
+    },
+    "/entreprises/{entrepriseId}/formations/{formationId}": {
+      "schema": { "$ref": "#/entities/Formation" },
+      "description": "Plan et budget de formation"
+    },
+    "/entreprises/{entrepriseId}/evaluations/{evaluationId}": {
+      "schema": { "$ref": "#/entities/Evaluation" },
+      "description": "Évaluations des compétences des salariés"
+    },
+    "/entreprises/{entrepriseId}/candidatures/{candidatureId}": {
+      "schema": { "$ref": "#/entities/Candidature" },
+      "description": "Suivi Kanban des candidatures"
+    },
+    "/entreprises/{entrepriseId}/tiers/{tiersId}": {
+      "schema": { "$ref": "#/entities/Tiers" },
+      "description": "Répertoire des clients et fournisseurs"
+    },
+    "/entreprises/{entrepriseId}/ecritures/{ecritureId}": {
+      "schema": { "$ref": "#/entities/EcritureComptable" },
+      "description": "Journal de caisse et écritures comptables"
+    },
+    "/entreprises/{entrepriseId}/paies/{bulletinId}": {
+      "schema": { "$ref": "#/entities/BulletinPaie" },
+      "description": "Bulletins de paie mensuels FCFA"
+    },
+    "/entreprises/{entrepriseId}/guerite/{passageId}": {
+      "schema": { "$ref": "#/entities/PassageGuerite" },
+      "description": "Registre des entrées et sorties à la guérite"
+    }
+  }
+}
