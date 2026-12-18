@@ -13,7 +13,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { BRAND_COLORS } from '../lib/colorCodes';
+import { validateMontantFCFA } from '../lib/fcfa';
 import { resizeLogoFileToDataUrl } from '../lib/imageUtils';
+import { MontantFcfaInput } from './MontantFcfaInput';
 import { updateEntrepriseProfile } from '../services/authService';
 import {
   deleteDepartement,
@@ -55,11 +57,26 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
   const [adresse, setAdresse] = useState(entreprise?.adresse || '');
   const [ifu, setIfu] = useState(entreprise?.ifu || '');
   const [rccm, setRccm] = useState(entreprise?.rccm || '');
+  const [capitalSocial, setCapitalSocial] = useState(entreprise?.capitalSocial || '');
+  const [banqueNom, setBanqueNom] = useState(entreprise?.banqueNom || '');
+  const [ribIban, setRibIban] = useState(entreprise?.ribIban || '');
+  const [conditionsPaiementDefaut, setConditionsPaiementDefaut] = useState(
+    entreprise?.conditionsPaiementDefaut || '30 j'
+  );
   const [logoDataUrl, setLogoDataUrl] = useState(entreprise?.logoDataUrl || '');
   const [logoProcessing, setLogoProcessing] = useState(false);
 
   const [parametres, setParametres] = useState<EntrepriseParametres>(
     entreprise?.parametres || DEFAULT_PARAMETRES
+  );
+  const [plafondCnssStr, setPlafondCnssStr] = useState(
+    String((entreprise?.parametres || DEFAULT_PARAMETRES).plafondCnss)
+  );
+  const [irppBoundsStr, setIrppBoundsStr] = useState<{ min: string; max: string }[]>(() =>
+    (entreprise?.parametres || DEFAULT_PARAMETRES).baremeIrpp.map((t) => ({
+      min: String(t.min),
+      max: String(t.max),
+    }))
   );
   const [saving, setSaving] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
@@ -149,13 +166,16 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
   const addTranche = () => {
     if (parametres.baremeIrpp.length >= 10) return;
     const last = parametres.baremeIrpp[parametres.baremeIrpp.length - 1];
+    const nextMin = (last?.max || 0) + 1;
+    const nextMax = (last?.max || 0) + 500000;
     setParametres((prev) => ({
       ...prev,
       baremeIrpp: [
         ...prev.baremeIrpp,
-        { min: (last?.max || 0) + 1, max: (last?.max || 0) + 500000, taux: 40 },
+        { min: nextMin, max: nextMax, taux: 40 },
       ],
     }));
+    setIrppBoundsStr((prev) => [...prev, { min: String(nextMin), max: String(nextMax) }]);
   };
 
   const removeTranche = (idx: number) => {
@@ -164,6 +184,7 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
       ...prev,
       baremeIrpp: prev.baremeIrpp.filter((_, i) => i !== idx),
     }));
+    setIrppBoundsStr((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const handleLogoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -193,6 +214,41 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
       return;
     }
 
+    const plafondCheck = validateMontantFCFA(plafondCnssStr, { allowZero: true });
+    if (!plafondCheck.valid) {
+      setError(`Plafond CNSS : ${plafondCheck.error}`);
+      return;
+    }
+
+    const nextBareme: TrancheIrpp[] = [];
+    for (let i = 0; i < parametres.baremeIrpp.length; i += 1) {
+      const bStr = irppBoundsStr[i] || {
+        min: String(parametres.baremeIrpp[i].min),
+        max: String(parametres.baremeIrpp[i].max),
+      };
+      const minCheck = validateMontantFCFA(bStr.min, { allowZero: true });
+      const maxCheck = validateMontantFCFA(bStr.max, { allowZero: true });
+      if (!minCheck.valid) {
+        setError(`Tranche IRPP ${i + 1} (Min) : ${minCheck.error}`);
+        return;
+      }
+      if (!maxCheck.valid) {
+        setError(`Tranche IRPP ${i + 1} (Max) : ${maxCheck.error}`);
+        return;
+      }
+      nextBareme.push({
+        min: minCheck.value,
+        max: maxCheck.value,
+        taux: parametres.baremeIrpp[i].taux,
+      });
+    }
+
+    const nextParametres: EntrepriseParametres = {
+      ...parametres,
+      plafondCnss: plafondCheck.value,
+      baremeIrpp: nextBareme,
+    };
+
     setSaving(true);
     try {
       await updateEntrepriseProfile({
@@ -206,8 +262,12 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
           email,
           ifu,
           rccm,
+          capitalSocial,
+          banqueNom,
+          ribIban,
+          conditionsPaiementDefaut,
           logoDataUrl,
-          parametres,
+          parametres: nextParametres,
         },
       });
       await refreshSession();
@@ -504,6 +564,52 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
                   className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
                 />
               </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium">Capital social (mentions factures)</label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={capitalSocial}
+                  onChange={(e) => setCapitalSocial(e.target.value)}
+                  placeholder="Ex. 10 000 000 FCFA"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium">Conditions de paiement par défaut</label>
+                <select
+                  value={conditionsPaiementDefaut}
+                  onChange={(e) => setConditionsPaiementDefaut(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                >
+                  <option value="comptant">Comptant</option>
+                  <option value="15 j">15 jours</option>
+                  <option value="30 j">30 jours</option>
+                  <option value="60 j">60 jours</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium">Banque (mentions légales factures)</label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={banqueNom}
+                  onChange={(e) => setBanqueNom(e.target.value)}
+                  placeholder="Ex. BGFI Bank Congo / LCB Bank"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium">Coordonnées bancaires (RIB / IBAN)</label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={ribIban}
+                  onChange={(e) => setRibIban(e.target.value)}
+                  placeholder="Ex. CG42 3000 1000 ..."
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                />
+              </div>
             </div>
           </section>
 
@@ -591,15 +697,17 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
               </div>
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium">Plafond CNSS (FCFA / mois)</label>
-                <input
-                  type="number"
-                  step="1000"
-                  min={0}
-                  value={parametres.plafondCnss}
-                  onChange={(e) =>
-                    setParametres((p) => ({ ...p, plafondCnss: Number(e.target.value) || 0 }))
-                  }
-                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+                <MontantFcfaInput
+                  allowZero
+                  value={plafondCnssStr}
+                  onChange={(val) => {
+                    setPlafondCnssStr(val);
+                    const check = validateMontantFCFA(val, { allowZero: true });
+                    if (check.valid) {
+                      setParametres((p) => ({ ...p, plafondCnss: check.value }));
+                    }
+                  }}
+                  className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                 />
               </div>
               <div className="space-y-1.5">
@@ -634,20 +742,32 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
               </div>
               <div className="space-y-2">
                 {parametres.baremeIrpp.map((t, idx) => (
-                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
-                    <input
-                      type="number"
-                      value={t.min}
-                      onChange={(e) => updateTranche(idx, 'min', Number(e.target.value) || 0)}
+                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-start">
+                    <MontantFcfaInput
+                      allowZero
+                      value={irppBoundsStr[idx]?.min ?? String(t.min)}
+                      onChange={(val) => {
+                        setIrppBoundsStr((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, min: val } : item))
+                        );
+                        const check = validateMontantFCFA(val, { allowZero: true });
+                        if (check.valid) updateTranche(idx, 'min', check.value);
+                      }}
                       placeholder="Min FCFA"
-                      className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono tabular-nums"
+                      className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
                     />
-                    <input
-                      type="number"
-                      value={t.max}
-                      onChange={(e) => updateTranche(idx, 'max', Number(e.target.value) || 0)}
+                    <MontantFcfaInput
+                      allowZero
+                      value={irppBoundsStr[idx]?.max ?? String(t.max)}
+                      onChange={(val) => {
+                        setIrppBoundsStr((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, max: val } : item))
+                        );
+                        const check = validateMontantFCFA(val, { allowZero: true });
+                        if (check.valid) updateTranche(idx, 'max', check.value);
+                      }}
                       placeholder="Max FCFA"
-                      className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono tabular-nums"
+                      className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
                     />
                     <input
                       type="number"

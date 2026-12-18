@@ -52,6 +52,8 @@ export const BRAND_COLORS = {
 export const ROLE_COLOR_CLASSES: Record<UserRole, string> = {
   admin: 'text-[#1f4e93] dark:text-blue-300',
   comptable: 'text-[#4f7d2b] dark:text-emerald-400',
+  aide_comptable: 'text-amber-700 dark:text-amber-400',
+  auditeur: 'text-indigo-700 dark:text-indigo-400',
   rh: 'text-sky-700 dark:text-sky-400',
   dg: 'text-violet-700 dark:text-violet-400',
   dt: 'text-teal-700 dark:text-teal-400',
@@ -160,7 +162,13 @@ export const GUERITE_CATEGORIE_STYLE: Record<
 export const TIERS_TYPE_COLOR: Record<TypeTiers, string> = {
   Client: 'text-[#4f7d2b] dark:text-emerald-400',
   Fournisseur: 'text-[#1f4e93] dark:text-blue-300',
+  'Les deux': 'text-violet-700 dark:text-violet-400',
 };
+
+export const STATUT_TIERS_COLOR = {
+  Actif: 'text-[#4f7d2b] dark:text-emerald-400',
+  Archivé: 'text-slate-500 dark:text-slate-400',
+} as const;
 
 export const ECRITURE_TYPE_COLOR: Record<TypeEcriture, string> = {
   Entrée: 'text-[#4f7d2b] dark:text-emerald-400',

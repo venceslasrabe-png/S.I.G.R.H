@@ -6,6 +6,8 @@ import {
   getEvaluationScoreColor,
   STATUT_FORMATION_COLOR,
 } from '../lib/colorCodes';
+import { validateMontantFCFA } from '../lib/fcfa';
+import { MontantFcfaInput } from './MontantFcfaInput';
 import {
   createEvaluation,
   deleteEvaluation,
@@ -46,7 +48,7 @@ export function FormationsEvaluationsModule() {
   const [fFormateur, setFFormateur] = useState('');
   const [fDebut, setFDebut] = useState(getTodayISO());
   const [fFin, setFFin] = useState(getTodayISO());
-  const [fBudget, setFBudget] = useState(0);
+  const [fBudgetStr, setFBudgetStr] = useState('0');
   const [fStatut, setFStatut] = useState<StatutFormation>('Planifiée');
   const [fParticipants, setFParticipants] = useState<string[]>([]);
   const [fObs, setFObs] = useState('');
@@ -113,7 +115,7 @@ export function FormationsEvaluationsModule() {
     setFFormateur('');
     setFDebut(getTodayISO());
     setFFin(getTodayISO());
-    setFBudget(0);
+    setFBudgetStr('0');
     setFStatut('Planifiée');
     setFParticipants([]);
     setFObs('');
@@ -128,7 +130,7 @@ export function FormationsEvaluationsModule() {
     setFFormateur(f.formateur || '');
     setFDebut(f.dateDebut);
     setFFin(f.dateFin);
-    setFBudget(f.budget);
+    setFBudgetStr(String(f.budget || 0));
     setFStatut(f.statut);
     setFParticipants(f.participantsIds || []);
     setFObs(f.observations || '');
@@ -138,6 +140,11 @@ export function FormationsEvaluationsModule() {
   const handleSaveFormation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canWrite) return;
+    const budgetCheck = validateMontantFCFA(fBudgetStr, { allowZero: true });
+    if (!budgetCheck.valid) {
+      setError(budgetCheck.error || 'Le montant doit être un entier positif ou nul en FCFA');
+      return;
+    }
     setSaving(true);
     try {
       const noms = fParticipants
@@ -153,7 +160,7 @@ export function FormationsEvaluationsModule() {
         formateur: fFormateur,
         dateDebut: fDebut,
         dateFin: fFin,
-        budget: fBudget,
+        budget: budgetCheck.value,
         participantsIds: fParticipants,
         participantsNoms: noms,
         statut: fStatut,
@@ -576,13 +583,11 @@ export function FormationsEvaluationsModule() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="block text-xs font-medium">Budget (FCFA)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={1000}
-                    value={fBudget}
-                    onChange={(e) => setFBudget(Number(e.target.value) || 0)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+                  <MontantFcfaInput
+                    allowZero
+                    value={fBudgetStr}
+                    onChange={setFBudgetStr}
+                    className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                   />
                 </div>
                 <div className="space-y-1">

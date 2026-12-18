@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Award,
+  BookOpen,
   Briefcase,
   Building2,
   CalendarDays,
@@ -428,8 +429,9 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
       .filter((e) => e.mois === moisCourant && e.type === 'Sortie')
       .reduce((s, e) => s + e.montant, 0);
 
-    const clientsCount = tiers.filter((t) => t.type === 'Client').length;
-    const fournisseursCount = tiers.filter((t) => t.type === 'Fournisseur').length;
+    const activeTiers = tiers.filter((t) => t.statut !== 'Archivé');
+    const clientsCount = activeTiers.filter((t) => t.type === 'Client' || t.type === 'Les deux').length;
+    const fournisseursCount = activeTiers.filter((t) => t.type === 'Fournisseur' || t.type === 'Les deux').length;
 
     // Graphique 1 : Effectif par département
     const deptCounts = new Map<string, number>();
@@ -545,17 +547,20 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
   const fermetureDepassee =
     now.getHours() > (fH || 19) || (now.getHours() === (fH || 19) && now.getMinutes() >= (fM || 0));
 
-  const isComptable = utilisateur.role === 'comptable';
+  const isComptable = utilisateur.role === 'comptable' || utilisateur.role === 'aide_comptable';
+  const isAuditeur = utilisateur.role === 'auditeur';
   const isRH = utilisateur.role === 'rh';
   const isDT = utilisateur.role === 'dt';
 
   const dashboardTitle = isComptable
     ? 'Tableau de bord financier'
-    : isDT
-      ? 'Tableau de bord Direction Technique'
-      : isRH
-        ? 'Tableau de bord RH'
-        : 'Tableau de bord RH & Direction';
+    : isAuditeur
+      ? 'Tableau de bord Audit & Révision'
+      : isDT
+        ? 'Tableau de bord Direction Technique'
+        : isRH
+          ? 'Tableau de bord RH'
+          : 'Tableau de bord RH & Direction';
 
   // Construction des cartes KPI strictement filtrées par les droits du rôle
   const kpiCards: KpiCardItem[] = [];
@@ -777,9 +782,20 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
     },
     {
       id: 'caisse',
-      title: 'Caisse & Comptabilité',
-      desc: perms.caisse === 'write' ? 'Journal, trésorerie et reçus PDF.' : 'Consultation de la trésorerie.',
+      title: 'Caisse & Trésorerie',
+      desc: perms.caisse === 'write' ? 'Journal de caisse, trésorerie et reçus PDF.' : 'Consultation de la trésorerie.',
       icon: Wallet,
+    },
+    {
+      id: 'comptabilite',
+      title: 'Comptabilité SYSCOHADA',
+      desc:
+        perms.comptabilite === 'write'
+          ? 'Plan comptable, journaux, exercices & partie double.'
+          : perms.comptabilite === 'prepare'
+            ? 'Saisie des brouillons en partie double & consultation.'
+            : 'Consultation et export du grand journal SYSCOHADA.',
+      icon: BookOpen,
     },
     {
       id: 'guerite',

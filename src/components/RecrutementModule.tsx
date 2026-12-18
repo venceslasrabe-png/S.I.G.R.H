@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Edit2, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { BRAND_COLORS, KANBAN_ETAPE_STYLE } from '../lib/colorCodes';
+import { validateMontantFCFA } from '../lib/fcfa';
 import { listDepartements } from '../services/departementService';
+import { MontantFcfaInput } from './MontantFcfaInput';
 import {
   deleteCandidature,
   listCandidatures,
@@ -49,7 +51,7 @@ export function RecrutementModule({ onOpenDepartementsSettings }: RecrutementMod
   const [telephone, setTelephone] = useState('');
   const [email, setEmail] = useState('');
   const [source, setSource] = useState('Cooptation / Annonce');
-  const [pretentionSalariale, setPretentionSalariale] = useState(0);
+  const [pretentionSalarialeStr, setPretentionSalarialeStr] = useState('0');
   const [etape, setEtape] = useState<EtapeRecrutement>('Nouveau');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
@@ -65,7 +67,7 @@ export function RecrutementModule({ onOpenDepartementsSettings }: RecrutementMod
   const [convSexe, setConvSexe] = useState<'M' | 'F'>('M');
   const [convContrat, setConvContrat] = useState<TypeContrat>('CDI');
   const [convDateEmbauche, setConvDateEmbauche] = useState(getTodayISO());
-  const [convSalaireBase, setConvSalaireBase] = useState(150000);
+  const [convSalaireBaseStr, setConvSalaireBaseStr] = useState('150000');
   const [convModePaiement, setConvModePaiement] = useState<ModePaiement>('Virement');
   const [converting, setConverting] = useState(false);
   const [convertSuccess, setConvertSuccess] = useState<string | null>(null);
@@ -114,7 +116,7 @@ export function RecrutementModule({ onOpenDepartementsSettings }: RecrutementMod
     setTelephone('');
     setEmail('');
     setSource('Annonce locale');
-    setPretentionSalariale(0);
+    setPretentionSalarialeStr('0');
     setEtape('Nouveau');
     setNotes('');
     setShowForm(true);
@@ -129,7 +131,7 @@ export function RecrutementModule({ onOpenDepartementsSettings }: RecrutementMod
     setTelephone(c.telephone);
     setEmail(c.email || '');
     setSource(c.source || '');
-    setPretentionSalariale(c.pretentionSalariale || 0);
+    setPretentionSalarialeStr(String(c.pretentionSalariale || 0));
     setEtape(c.etape);
     setNotes(c.notes || '');
     setShowForm(true);
@@ -138,6 +140,11 @@ export function RecrutementModule({ onOpenDepartementsSettings }: RecrutementMod
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canWrite) return;
+    const pretCheck = validateMontantFCFA(pretentionSalarialeStr, { allowZero: true });
+    if (!pretCheck.valid) {
+      setError(pretCheck.error || 'Le montant doit être un entier positif ou nul en FCFA');
+      return;
+    }
     setSaving(true);
     try {
       await saveCandidature({
@@ -150,7 +157,7 @@ export function RecrutementModule({ onOpenDepartementsSettings }: RecrutementMod
         telephone,
         email,
         source,
-        pretentionSalariale,
+        pretentionSalariale: pretCheck.value,
         etape,
         notes,
       });
@@ -205,8 +212,8 @@ export function RecrutementModule({ onOpenDepartementsSettings }: RecrutementMod
     setConvSexe('M');
     setConvContrat('CDI');
     setConvDateEmbauche(getTodayISO());
-    setConvSalaireBase(
-      c.pretentionSalariale && c.pretentionSalariale > 0 ? c.pretentionSalariale : 150000
+    setConvSalaireBaseStr(
+      String(c.pretentionSalariale && c.pretentionSalariale > 0 ? c.pretentionSalariale : 150000)
     );
     setConvModePaiement('Virement');
     try {
@@ -221,6 +228,13 @@ export function RecrutementModule({ onOpenDepartementsSettings }: RecrutementMod
   const handleConvertSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canWrite || !convertTarget) return;
+    const salCheck = validateMontantFCFA(convSalaireBaseStr, {
+      allowZero: convContrat === 'Stage',
+    });
+    if (!salCheck.valid) {
+      setError(salCheck.error || 'Le montant doit être un entier supérieur ou égal à 1 FCFA');
+      return;
+    }
     setConverting(true);
     setError(null);
     try {
@@ -246,7 +260,7 @@ export function RecrutementModule({ onOpenDepartementsSettings }: RecrutementMod
         numeroCnss: '',
         personneContactUrgence: '',
         photoDataUrl: '',
-        salaireBase: Math.max(0, Math.round(convSalaireBase)),
+        salaireBase: salCheck.value,
         indemniteLogement: 0,
         indemniteTransport: 25000,
         primeFonction: 0,
@@ -543,13 +557,11 @@ export function RecrutementModule({ onOpenDepartementsSettings }: RecrutementMod
                 </div>
                 <div className="space-y-1">
                   <label className="block text-xs font-medium">Prétention salariale (FCFA)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={5000}
-                    value={pretentionSalariale}
-                    onChange={(e) => setPretentionSalariale(Number(e.target.value) || 0)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+                  <MontantFcfaInput
+                    allowZero
+                    value={pretentionSalarialeStr}
+                    onChange={setPretentionSalarialeStr}
+                    className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                   />
                 </div>
                 <div className="space-y-1">
@@ -693,14 +705,11 @@ export function RecrutementModule({ onOpenDepartementsSettings }: RecrutementMod
                 </div>
                 <div className="space-y-1">
                   <label className="block text-xs font-medium">Salaire de base (FCFA) *</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={500}
-                    required
-                    value={convSalaireBase}
-                    onChange={(e) => setConvSalaireBase(Number(e.target.value) || 0)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+                  <MontantFcfaInput
+                    allowZero={convContrat === 'Stage'}
+                    value={convSalaireBaseStr}
+                    onChange={setConvSalaireBaseStr}
+                    className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                   />
                 </div>
                 <div className="space-y-1">

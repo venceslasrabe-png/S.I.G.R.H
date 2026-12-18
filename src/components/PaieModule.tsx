@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { BRAND_COLORS } from '../lib/colorCodes';
+import { validateMontantFCFA } from '../lib/fcfa';
+import { MontantFcfaInput } from './MontantFcfaInput';
 import {
   comptabiliserPaieDuMois,
   deleteBulletinPaie,
@@ -56,12 +58,12 @@ export function PaieModule() {
   const [confirmDelete, setConfirmDelete] = useState<BulletinPaie | null>(null);
 
   // État du formulaire d'ajustement des variables
-  const [vPrimeAnc, setVPrimeAnc] = useState(0);
+  const [vPrimeAncStr, setVPrimeAncStr] = useState('0');
   const [vHsNombre, setVHsNombre] = useState(0);
-  const [vHsMontant, setVHsMontant] = useState(0);
+  const [vHsMontantStr, setVHsMontantStr] = useState('0');
   const [vJoursAbs, setVJoursAbs] = useState(0);
-  const [vRetenueAbs, setVRetenueAbs] = useState(0);
-  const [vAutresRetenues, setVAutresRetenues] = useState(0);
+  const [vRetenueAbsStr, setVRetenueAbsStr] = useState('0');
+  const [vAutresRetenuesStr, setVAutresRetenuesStr] = useState('0');
   const [savingEdit, setSavingEdit] = useState(false);
 
   const role = session?.utilisateur.role;
@@ -128,24 +130,28 @@ export function PaieModule() {
 
   const editPreview = useMemo(() => {
     if (!session || !editingBulletin) return null;
+    const pAnc = validateMontantFCFA(vPrimeAncStr, { allowZero: true });
+    const hsM = validateMontantFCFA(vHsMontantStr, { allowZero: true });
+    const rAbs = validateMontantFCFA(vRetenueAbsStr, { allowZero: true });
+    const aRet = validateMontantFCFA(vAutresRetenuesStr, { allowZero: true });
     return calculatePaieBreakdown({
       salaireBase: editingBulletin.salaireBase,
       indemniteLogement: editingBulletin.indemniteLogement,
       indemniteTransport: editingBulletin.indemniteTransport,
       primeFonction: editingBulletin.primeFonction,
-      primeAnciennete: vPrimeAnc,
-      heuresSupMontant: vHsMontant,
-      retenueAbsences: vRetenueAbs,
-      autresRetenues: vAutresRetenues,
+      primeAnciennete: pAnc.valid ? pAnc.value : 0,
+      heuresSupMontant: hsM.valid ? hsM.value : 0,
+      retenueAbsences: rAbs.valid ? rAbs.value : 0,
+      autresRetenues: aRet.valid ? aRet.value : 0,
       parametres: session.entreprise.parametres,
     });
   }, [
     session,
     editingBulletin,
-    vPrimeAnc,
-    vHsMontant,
-    vRetenueAbs,
-    vAutresRetenues,
+    vPrimeAncStr,
+    vHsMontantStr,
+    vRetenueAbsStr,
+    vAutresRetenuesStr,
   ]);
 
   if (!session || access === 'none') {
@@ -203,7 +209,7 @@ export function PaieModule() {
         mois,
       });
       setInfoMsg(
-        `Paie de ${getMonthLabelFR(mois)} comptabilisée en caisse/comptabilité (${res.count} bulletins · Nets : ${formatFCFA(res.totalNet)} · Charges CNSS/IRPP : ${formatFCFA(res.totalCharges)}).`
+        `Paie de ${getMonthLabelFR(mois)} comptabilisée en caisse et partie double (pièce ${res.numeroPiecePaie} · ${res.count} bulletins · Nets : ${formatFCFA(res.totalNet)} · Charges CNSS/IRPP : ${formatFCFA(res.totalCharges)}).`
       );
       await loadPaies();
     } catch (err) {
@@ -216,17 +222,26 @@ export function PaieModule() {
   const openEditModal = (b: BulletinPaie) => {
     if (!canPrepare || b.comptabilise) return;
     setEditingBulletin(b);
-    setVPrimeAnc(b.primeAnciennete);
+    setVPrimeAncStr(String(b.primeAnciennete));
     setVHsNombre(b.heuresSupNombre);
-    setVHsMontant(b.heuresSupMontant);
+    setVHsMontantStr(String(b.heuresSupMontant));
     setVJoursAbs(b.joursAbsence);
-    setVRetenueAbs(b.retenueAbsences);
-    setVAutresRetenues(b.autresRetenues);
+    setVRetenueAbsStr(String(b.retenueAbsences));
+    setVAutresRetenuesStr(String(b.autresRetenues));
   };
 
   const handleSaveVariables = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canPrepare || !editingBulletin) return;
+    const pAnc = validateMontantFCFA(vPrimeAncStr, { allowZero: true });
+    const hsM = validateMontantFCFA(vHsMontantStr, { allowZero: true });
+    const rAbs = validateMontantFCFA(vRetenueAbsStr, { allowZero: true });
+    const aRet = validateMontantFCFA(vAutresRetenuesStr, { allowZero: true });
+    const invalid = [pAnc, hsM, rAbs, aRet].find((r) => !r.valid);
+    if (invalid) {
+      setError(invalid.error || 'Le montant doit être un entier positif ou nul en FCFA');
+      return;
+    }
     setSavingEdit(true);
     setError(null);
     try {
@@ -234,12 +249,12 @@ export function PaieModule() {
         entreprise: session.entreprise,
         actor: session.utilisateur,
         bulletin: editingBulletin,
-        primeAnciennete: Math.max(0, Math.round(vPrimeAnc)),
+        primeAnciennete: pAnc.value,
         heuresSupNombre: Math.max(0, Number(vHsNombre) || 0),
-        heuresSupMontant: Math.max(0, Math.round(vHsMontant)),
+        heuresSupMontant: hsM.value,
         joursAbsence: Math.max(0, Number(vJoursAbs) || 0),
-        retenueAbsences: Math.max(0, Math.round(vRetenueAbs)),
-        autresRetenues: Math.max(0, Math.round(vAutresRetenues)),
+        retenueAbsences: rAbs.value,
+        autresRetenues: aRet.value,
       });
       setEditingBulletin(null);
       await loadPaies();
@@ -814,24 +829,20 @@ export function PaieModule() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="block text-xs font-medium">Prime d’ancienneté (FCFA)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={500}
-                    value={vPrimeAnc}
-                    onChange={(e) => setVPrimeAnc(Number(e.target.value) || 0)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                  <MontantFcfaInput
+                    allowZero
+                    value={vPrimeAncStr}
+                    onChange={setVPrimeAncStr}
+                    className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                   />
                 </div>
                 <div className="space-y-1">
                   <label className="block text-xs font-medium">Autres retenues / avances (FCFA)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={500}
-                    value={vAutresRetenues}
-                    onChange={(e) => setVAutresRetenues(Number(e.target.value) || 0)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                  <MontantFcfaInput
+                    allowZero
+                    value={vAutresRetenuesStr}
+                    onChange={setVAutresRetenuesStr}
+                    className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                   />
                 </div>
                 <div className="space-y-1">
@@ -845,20 +856,18 @@ export function PaieModule() {
                       const h = Number(e.target.value) || 0;
                       setVHsNombre(h);
                       const tauxH = editingBulletin.salaireBase / 173.33;
-                      setVHsMontant(Math.round(h * tauxH * 1.25));
+                      setVHsMontantStr(String(Math.round(h * tauxH * 1.25)));
                     }}
                     className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
                   />
                 </div>
                 <div className="space-y-1">
                   <label className="block text-xs font-medium">Montant heures sup. (FCFA)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={100}
-                    value={vHsMontant}
-                    onChange={(e) => setVHsMontant(Number(e.target.value) || 0)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                  <MontantFcfaInput
+                    allowZero
+                    value={vHsMontantStr}
+                    onChange={setVHsMontantStr}
+                    className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                   />
                 </div>
                 <div className="space-y-1">
@@ -871,20 +880,18 @@ export function PaieModule() {
                     onChange={(e) => {
                       const j = Number(e.target.value) || 0;
                       setVJoursAbs(j);
-                      setVRetenueAbs(Math.round(j * (editingBulletin.salaireBase / 26)));
+                      setVRetenueAbsStr(String(Math.round(j * (editingBulletin.salaireBase / 26))));
                     }}
                     className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
                   />
                 </div>
                 <div className="space-y-1">
                   <label className="block text-xs font-medium">Retenue absences (FCFA)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={100}
-                    value={vRetenueAbs}
-                    onChange={(e) => setVRetenueAbs(Number(e.target.value) || 0)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                  <MontantFcfaInput
+                    allowZero
+                    value={vRetenueAbsStr}
+                    onChange={setVRetenueAbsStr}
+                    className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                   />
                 </div>
               </div>

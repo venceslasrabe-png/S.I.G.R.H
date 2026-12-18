@@ -1,6 +1,14 @@
 import { Timestamp } from 'firebase/firestore';
 
-export type UserRole = 'admin' | 'comptable' | 'rh' | 'dg' | 'dt' | 'guerite';
+export type UserRole =
+  | 'admin'
+  | 'comptable'
+  | 'aide_comptable'
+  | 'auditeur'
+  | 'rh'
+  | 'dg'
+  | 'dt'
+  | 'guerite';
 
 export type ModuleId =
   | 'dashboard'
@@ -11,7 +19,9 @@ export type ModuleId =
   | 'recrutement'
   | 'paie'
   | 'tiers'
+  | 'ventes_achats'
   | 'caisse'
+  | 'comptabilite'
   | 'guerite'
   | 'utilisateurs'
   | 'audit'
@@ -45,10 +55,24 @@ export const ROLE_META: Record<UserRole, RoleMeta> = {
   },
   comptable: {
     id: 'comptable',
-    label: 'Comptable',
+    label: 'Chef Comptable / Comptable',
     shortLabel: 'Comptable',
-    description: 'Caisse, clients/fournisseurs, comptabilisation de la paie et lecture salariés/présences.',
+    description: 'Plan comptable, journaux, exercices, saisie/validation/extourne, caisse, tiers et comptabilisation paie.',
     isReadOnlyGlobal: false,
+  },
+  aide_comptable: {
+    id: 'aide_comptable',
+    label: 'Aide-Comptable',
+    shortLabel: 'Aide-Compta',
+    description: 'Saisie et modification des brouillons comptables SYSCOHADA ; consultation plan, journaux, tiers et caisse (sans validation ni clôture).',
+    isReadOnlyGlobal: false,
+  },
+  auditeur: {
+    id: 'auditeur',
+    label: 'Auditeur / Expert-Comptable',
+    shortLabel: 'Auditeur',
+    description: 'Révision comptable en lecture seule : consultation/exports SYSCOHADA, tiers, caisse, paie et journal d’audit.',
+    isReadOnlyGlobal: true,
   },
   rh: {
     id: 'rh',
@@ -90,7 +114,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     recrutement: 'write',
     paie: 'write',
     tiers: 'write',
+    ventes_achats: 'write',
     caisse: 'write',
+    comptabilite: 'write',
     guerite: 'write',
     utilisateurs: 'write',
     audit: 'read',
@@ -105,10 +131,46 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     recrutement: 'none',
     paie: 'accountant',
     tiers: 'write',
+    ventes_achats: 'write',
     caisse: 'write',
+    comptabilite: 'write',
     guerite: 'none',
     utilisateurs: 'none',
     audit: 'none',
+    parametres: 'none',
+  },
+  aide_comptable: {
+    dashboard: 'read',
+    salaries: 'none',
+    conges: 'none',
+    presences: 'none',
+    formations_evaluations: 'none',
+    recrutement: 'none',
+    paie: 'none',
+    tiers: 'read',
+    ventes_achats: 'prepare',
+    caisse: 'read',
+    comptabilite: 'prepare',
+    guerite: 'none',
+    utilisateurs: 'none',
+    audit: 'none',
+    parametres: 'none',
+  },
+  auditeur: {
+    dashboard: 'read',
+    salaries: 'read',
+    conges: 'none',
+    presences: 'read',
+    formations_evaluations: 'none',
+    recrutement: 'none',
+    paie: 'read',
+    tiers: 'read',
+    ventes_achats: 'read',
+    caisse: 'read',
+    comptabilite: 'read',
+    guerite: 'none',
+    utilisateurs: 'none',
+    audit: 'read',
     parametres: 'none',
   },
   rh: {
@@ -120,7 +182,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     recrutement: 'write',
     paie: 'prepare',
     tiers: 'none',
+    ventes_achats: 'none',
     caisse: 'none',
+    comptabilite: 'none',
     guerite: 'correct',
     utilisateurs: 'none',
     audit: 'none',
@@ -135,7 +199,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     recrutement: 'read',
     paie: 'read',
     tiers: 'read',
+    ventes_achats: 'read',
     caisse: 'read',
+    comptabilite: 'read',
     guerite: 'read',
     utilisateurs: 'none',
     audit: 'none',
@@ -150,7 +216,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     recrutement: 'none',
     paie: 'none',
     tiers: 'none',
+    ventes_achats: 'none',
     caisse: 'none',
+    comptabilite: 'none',
     guerite: 'read',
     utilisateurs: 'none',
     audit: 'none',
@@ -165,13 +233,104 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     recrutement: 'none',
     paie: 'none',
     tiers: 'none',
+    ventes_achats: 'none',
     caisse: 'none',
+    comptabilite: 'none',
     guerite: 'entry_only',
     utilisateurs: 'none',
     audit: 'none',
     parametres: 'none',
   },
 };
+
+export interface ComptaRoleCapabilities {
+  canView: boolean;
+  canDraft: boolean;
+  canValidate: boolean;
+  canExtourne: boolean;
+  canManagePlanJournaux: boolean;
+  canCloseExercice: boolean;
+  canReopenExercice: boolean;
+  canViewAudit: boolean;
+  canManageRoles: boolean;
+}
+
+export function getComptaCapabilities(role?: UserRole): ComptaRoleCapabilities {
+  switch (role) {
+    case 'admin':
+      return {
+        canView: true,
+        canDraft: true,
+        canValidate: true,
+        canExtourne: true,
+        canManagePlanJournaux: true,
+        canCloseExercice: true,
+        canReopenExercice: true,
+        canViewAudit: true,
+        canManageRoles: true,
+      };
+    case 'comptable':
+      return {
+        canView: true,
+        canDraft: true,
+        canValidate: true,
+        canExtourne: true,
+        canManagePlanJournaux: true,
+        canCloseExercice: true,
+        canReopenExercice: false,
+        canViewAudit: false,
+        canManageRoles: false,
+      };
+    case 'aide_comptable':
+      return {
+        canView: true,
+        canDraft: true,
+        canValidate: false,
+        canExtourne: false,
+        canManagePlanJournaux: false,
+        canCloseExercice: false,
+        canReopenExercice: false,
+        canViewAudit: false,
+        canManageRoles: false,
+      };
+    case 'auditeur':
+      return {
+        canView: true,
+        canDraft: false,
+        canValidate: false,
+        canExtourne: false,
+        canManagePlanJournaux: false,
+        canCloseExercice: false,
+        canReopenExercice: false,
+        canViewAudit: true,
+        canManageRoles: false,
+      };
+    case 'dg':
+      return {
+        canView: true,
+        canDraft: false,
+        canValidate: false,
+        canExtourne: false,
+        canManagePlanJournaux: false,
+        canCloseExercice: false,
+        canReopenExercice: false,
+        canViewAudit: false,
+        canManageRoles: false,
+      };
+    default:
+      return {
+        canView: false,
+        canDraft: false,
+        canValidate: false,
+        canExtourne: false,
+        canManagePlanJournaux: false,
+        canCloseExercice: false,
+        canReopenExercice: false,
+        canViewAudit: false,
+        canManageRoles: false,
+      };
+  }
+}
 
 export interface TrancheIrpp {
   min: number;
@@ -215,6 +374,10 @@ export interface Entreprise {
   email?: string;
   ifu?: string;
   rccm?: string;
+  capitalSocial?: string;
+  banqueNom?: string;
+  ribIban?: string;
+  conditionsPaiementDefaut?: string;
   logoDataUrl?: string;
   devise: 'FCFA';
   ownerId: string;
@@ -478,21 +641,61 @@ export interface Candidature {
 }
 
 // -----------------------------------------------------------------------------
-// Module Clients, Fournisseurs & Caisse / Comptabilité
+// Module Clients, Fournisseurs (SYSCOHADA) & Caisse / Comptabilité
 // -----------------------------------------------------------------------------
-export type TypeTiers = 'Client' | 'Fournisseur';
+export type TypeTiers = 'Client' | 'Fournisseur' | 'Les deux';
+export type ConditionsPaiementTiers = 'comptant' | '15 j' | '30 j' | '60 j';
+export type StatutTiers = 'Actif' | 'Archivé';
+export type SensFactureTiers = 'Client' | 'Fournisseur';
 
 export interface Tiers {
   id: string;
   entrepriseId: string;
   type: TypeTiers;
-  nom: string;
-  contactNom?: string;
+  nom: string; // Raison sociale / Nom
+  nomCommercial?: string;
+  contactNom?: string; // Interlocuteur
   telephone?: string;
   email?: string;
   adresse?: string;
-  ifu?: string;
+  ville?: string;
+  rccm?: string;
+  ifu?: string; // IFU / NIU (champ distinct du RCCM)
+  conditionsPaiement?: ConditionsPaiementTiers;
+  compteClient?: string; // 411xxx
+  compteFournisseur?: string; // 401xxx
+  statut?: StatutTiers;
   notes?: string;
+  creeParNom?: string;
+  modifieParNom?: string;
+  archiveParNom?: string;
+  archiveLe?: string; // YYYY-MM-DD
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface FactureTiers {
+  id: string;
+  entrepriseId: string;
+  tiersId: string;
+  tiersNom: string;
+  sens: SensFactureTiers; // 'Client' (facture émise) | 'Fournisseur' (facture reçue)
+  nature?: 'Facture' | 'Avoir'; // Par défaut 'Facture'
+  numeroFacture: string;
+  dateFacture: string; // YYYY-MM-DD
+  dateEcheance: string; // YYYY-MM-DD
+  libelle: string;
+  montantTTC: number; // FCFA sans décimales
+  tauxTva?: number; // 0 ou 18 (Congo-Brazzaville)
+  montantHT?: number; // FCFA sans décimales
+  montantTVA?: number; // FCFA sans décimales
+  compteImputation?: string; // ex. 706100, 601100
+  ecritureComptaId?: string; // Réf. pièce partie double générée
+  documentCommercialId?: string; // Réf. DocumentCommercial (Module 3)
+  factureOrigineId?: string; // Pour un Avoir : facture rattachée
+  notes?: string;
+  creeParNom: string;
+  modifieParNom?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -512,9 +715,264 @@ export interface EcritureComptable {
   montant: number;
   tiersId?: string;
   tiersNom?: string;
+  factureId?: string;
   paieMoisRef?: string;
+  compteContrepartie?: string; // Compte SYSCOHADA hors tiers (ex. 622200, 706100)
+  ecritureComptaId?: string; // Réf. pièce partie double générée
+  creeParNom: string;
+  modifieParNom?: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+// -----------------------------------------------------------------------------
+// Module Comptabilité Complète SYSCOHADA Révisé (Phase 1 : Socle comptable)
+// -----------------------------------------------------------------------------
+export interface UserDossier {
+  entrepriseId: string;
+  entrepriseNom: string;
+  role: UserRole;
+  creeParUid: string;
+  creeParNom: string;
+  modifieParUid: string;
+  modifieParNom: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type StatutExercice = 'Ouvert' | 'Clôturé';
+
+export interface ExerciceComptable {
+  id: string;
+  entrepriseId: string;
+  code: string; // ex. "2026"
+  libelle: string; // ex. "Exercice 2026"
+  dateDebut: string; // YYYY-MM-DD
+  dateFin: string; // YYYY-MM-DD
+  statut: StatutExercice;
+  estCourant: boolean;
+  clotureParNom?: string;
+  dateCloture?: string;
+  creeParUid: string;
+  creeParNom: string;
+  modifieParUid: string;
+  modifieParNom: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type ClasseSYSCOHADA = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export type SensNormalCompte = 'Débit' | 'Crédit' | 'Mixte';
+export type StatutCompteComptable = 'Actif' | 'Inactif';
+
+export interface CompteComptable {
+  id: string;
+  entrepriseId: string;
+  numero: string; // 2 à 12 chiffres, ex. 411001
+  intitule: string;
+  classe: ClasseSYSCOHADA;
+  sensNormal: SensNormalCompte;
+  lettrable: boolean;
+  estCollectif?: boolean;
+  tiersId?: string;
+  statut: StatutCompteComptable;
+  estSysteme?: boolean;
+  creeParUid: string;
+  creeParNom: string;
+  modifieParUid: string;
+  modifieParNom: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type TypeJournalComptable =
+  | 'Achats'
+  | 'Ventes'
+  | 'Trésorerie'
+  | 'Paie'
+  | 'Opérations Diverses'
+  | 'À Nouveaux';
+
+export interface JournalComptable {
+  id: string;
+  entrepriseId: string;
+  code: string; // ACH, VTE, BQ, CAI, PAIE, OD, AN
+  libelle: string;
+  type: TypeJournalComptable;
+  compteContrepartie?: string;
+  statut: StatutCompteComptable;
+  creeParUid: string;
+  creeParNom: string;
+  modifieParUid: string;
+  modifieParNom: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type StatutEcriturePartieDouble = 'Brouillon' | 'Validée';
+export type OrigineEcriturePartieDouble =
+  | 'MANUELLE'
+  | 'EXTOURNE'
+  | 'DEMO'
+  | 'FACTURE'
+  | 'PAIEMENT'
+  | 'PAIE'
+  | 'CAISSE';
+
+export interface LigneEcriturePartieDouble {
+  ordre: number;
+  compteNumero: string;
+  compteIntitule: string;
+  tiersId?: string;
+  tiersNom?: string;
+  libelle: string;
+  debit: number; // FCFA sans décimales
+  credit: number; // FCFA sans décimales
+}
+
+export interface EcriturePartieDouble {
+  id: string;
+  entrepriseId: string;
+  exerciceId: string;
+  exerciceCode: string;
+  journalId: string;
+  journalCode: string;
+  numeroPiece: string;
+  dateEcriture: string; // YYYY-MM-DD
+  mois: string; // YYYY-MM
+  libelle: string;
+  referenceExterne?: string;
+  lignes: LigneEcriturePartieDouble[];
+  totalDebit: number;
+  totalCredit: number;
+  statut: StatutEcriturePartieDouble;
+  origine: OrigineEcriturePartieDouble;
+  sourceRefId?: string;
+  estExtourne: boolean;
+  ecritureOrigineId?: string;
+  ecritureOriginePiece?: string;
+  extourneeParId?: string;
+  extourneeParPiece?: string;
+  motifExtourne?: string;
+  valideeParUid?: string;
+  valideeParNom?: string;
+  valideeLe?: string;
+  creeParUid: string;
+  creeParNom: string;
+  modifieParUid: string;
+  modifieParNom: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+// -----------------------------------------------------------------------------
+// Module 3 : Ventes, Achats & TVA (SYSCOHADA révisé)
+// -----------------------------------------------------------------------------
+export type TypeDocumentCommercial =
+  | 'DEVIS'
+  | 'FACTURE_VENTE'
+  | 'AVOIR_VENTE'
+  | 'BON_COMMANDE'
+  | 'FACTURE_ACHAT'
+  | 'AVOIR_ACHAT';
+
+export type StatutDocumentCommercial =
+  | 'Brouillon'
+  | 'Validé'
+  | 'Converti'
+  | 'Annulé par avoir';
+
+export type RegimeTvaLigne = 'TVA_18' | 'EXONERE' | 'TAUX_ZERO';
+
+export interface LigneDocumentCommercial {
+  ordre: number;
+  designation: string;
+  quantite: number;
+  unite?: string;
+  prixUnitaireHT: number; // FCFA sans décimales
+  remisePct: number; // 0 à 100
+  regimeTva: RegimeTvaLigne;
+  tauxTva: number; // 18 ou 0
+  compteImputation: string; // 70x ou 60x-62x
+  montantHT: number; // FCFA sans décimales
+  montantTVA: number; // FCFA sans décimales
+  montantTTC: number; // FCFA sans décimales
+}
+
+export interface DocumentCommercial {
+  id: string;
+  entrepriseId: string;
+  flux: 'Vente' | 'Achat';
+  type: TypeDocumentCommercial;
+  annee: string; // YYYY
+  sequence: number;
+  numero: string; // ex. DV-2026-0001, FA-2026-0001, AV-2026-0001, BC-2026-0001, FF-2026-0001, AF-2026-0001
+  referenceFournisseur?: string; // N° facture papier du fournisseur
+  tiersId: string;
+  tiersNom: string;
+  tiersIfu?: string;
+  tiersRccm?: string;
+  tiersAdresse?: string;
+  dateEmission: string; // YYYY-MM-DD
+  dateEcheance: string; // YYYY-MM-DD
+  mois: string; // YYYY-MM
+  conditionsPaiement: ConditionsPaiementTiers;
+  objet: string;
+  lignes: LigneDocumentCommercial[];
+  totalHT: number;
+  totalTVA18: number;
+  totalExonere: number;
+  totalTauxZero: number;
+  totalTTC: number;
+  retenueSourcePct: number;
+  retenueSourceNature?: string;
+  retenueSourceMontant: number;
+  netAPayer: number; // totalTTC - retenueSourceMontant
+  statut: StatutDocumentCommercial;
+  docOrigineId?: string; // Devis/BC -> Facture ou Facture -> Avoir
+  docOrigineNumero?: string;
+  convertiEnId?: string;
+  convertiEnNumero?: string;
+  ecritureComptaId?: string;
+  ecritureComptaPiece?: string;
+  factureTiersId?: string;
+  relancesCount?: number;
+  derniereRelanceLe?: string;
+  notes?: string;
+  creeParUid: string;
+  creeParNom: string;
+  modifieParUid: string;
+  modifieParNom: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface RelanceClient {
+  id: string;
+  entrepriseId: string;
+  documentId: string;
+  numeroFacture: string;
+  tiersId: string;
+  tiersNom: string;
+  dateRelance: string; // YYYY-MM-DD
+  canal: 'PDF / Courrier' | 'E-mail' | 'Téléphone' | 'WhatsApp';
+  niveau: number;
+  montantDu: number;
+  message: string;
+  creeParUid: string;
   creeParNom: string;
   createdAt?: Timestamp;
+}
+
+export interface CompteurComptaAnnuel {
+  annee: string;
+  entrepriseId: string;
+  DEVIS: number;
+  FACTURE_VENTE: number;
+  AVOIR_VENTE: number;
+  BON_COMMANDE: number;
+  FACTURE_ACHAT: number;
+  AVOIR_ACHAT: number;
   updatedAt?: Timestamp;
 }
 

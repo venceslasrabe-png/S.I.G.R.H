@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { AUDIT_ACTION_COLOR, ROLE_COLOR_CLASSES } from '../lib/colorCodes';
 import { listAuditEntries } from '../services/auditService';
 import { exportToCsv } from '../services/pdfService';
-import { AuditEntry, formatDateTimeFR, ROLE_META } from '../types';
+import { AuditEntry, formatDateTimeFR, ROLE_META, ROLE_PERMISSIONS } from '../types';
 
 export function AuditModule() {
   const { session } = useAuth();
@@ -14,8 +14,13 @@ export function AuditModule() {
   const [search, setSearch] = useState('');
   const [actionFilter, setActionFilter] = useState<string>('ALL');
 
+  const canReadAudit = Boolean(session && ROLE_PERMISSIONS[session.utilisateur.role].audit === 'read');
+
   const loadAudit = useCallback(async () => {
-    if (!session) return;
+    if (!session || !canReadAudit) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -26,16 +31,16 @@ export function AuditModule() {
     } finally {
       setLoading(false);
     }
-  }, [session]);
+  }, [session, canReadAudit]);
 
   useEffect(() => {
     void loadAudit();
   }, [loadAudit]);
 
-  if (!session || session.utilisateur.role !== 'admin') {
+  if (!session || !canReadAudit) {
     return (
       <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm text-slate-600 dark:text-slate-300">
-        Le journal d’audit est réservé à l’administrateur de l’entreprise.
+        Le journal d’audit est réservé à l’administrateur et à l’auditeur comptable.
       </div>
     );
   }

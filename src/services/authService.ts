@@ -17,6 +17,8 @@ import {
   limit,
   query,
   serverTimestamp,
+  setDoc,
+  updateDoc,
   writeBatch,
   where,
 } from 'firebase/firestore';
@@ -33,6 +35,7 @@ import {
   DEFAULT_PARAMETRES,
   Entreprise,
   EntrepriseParametres,
+  UserDossier,
   UserRole,
   UtilisateurEntreprise,
 } from '../types';
@@ -139,10 +142,94 @@ export async function loadUserSession(uid: string): Promise<SessionContext | nul
     throw new Error('Votre compte a été désactivé par l’administrateur de votre entreprise.');
   }
 
+  const entreprise = entSnap.data() as Entreprise;
+
+  // Auto-enregistrement non bloquant dans l'index multi-dossiers de l'utilisateur
+  try {
+    const dossierRef = doc(db, 'users', uid, 'dossiers', entreprise.id);
+    const dossierSnap = await getDoc(dossierRef);
+    const now = serverTimestamp();
+    if (!dossierSnap.exists()) {
+      await setDoc(dossierRef, {
+        entrepriseId: entreprise.id,
+        entrepriseNom: entreprise.nom,
+        role: utilisateur.role,
+        creeParUid: uid,
+        creeParNom: utilisateur.nom,
+        modifieParUid: uid,
+        modifieParNom: utilisateur.nom,
+        createdAt: now,
+        updatedAt: now,
+      });
+    } else {
+      const existingDossier = dossierSnap.data() as UserDossier;
+      if (existingDossier.entrepriseNom !== entreprise.nom || existingDossier.role !== utilisateur.role) {
+        await updateDoc(dossierRef, {
+          entrepriseNom: entreprise.nom,
+          role: utilisateur.role,
+          modifieParUid: uid,
+          modifieParNom: utilisateur.nom,
+          updatedAt: now,
+        });
+      }
+    }
+  } catch {
+    // Tolérant : ne jamais bloquer la connexion sur l'index secondaire
+  }
+
   return {
     utilisateur,
-    entreprise: entSnap.data() as Entreprise,
+    entreprise,
   };
+}
+
+export async function listUserDossiers(uid: string): Promise<UserDossier[]> {
+  const path = `users/${uid}/dossiers`;
+  try {
+    const q = query(collection(db, 'users', uid, 'dossiers'), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as UserDossier)
+      .sort((a, b) => a.entrepriseNom.localeCompare(b.entrepriseNom, 'fr'));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function switchActiveDossier(
+  uid: string,
+  targetEntrepriseId: string
+): Promise<SessionContext> {
+  const memberPath = `entreprises/${targetEntrepriseId}/utilisateurs/${uid}`;
+  let memberSnap;
+  try {
+    memberSnap = await getDoc(doc(db, 'entreprises', targetEntrepriseId, 'utilisateurs', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, memberPath);
+  }
+  if (!memberSnap.exists()) {
+    throw new Error('Vous n’avez pas accès à ce dossier entreprise.');
+  }
+  const member = memberSnap.data() as UtilisateurEntreprise;
+  if (!member.actif) {
+    throw new Error('Votre accès à ce dossier a été désactivé.');
+  }
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      entrepriseId: targetEntrepriseId,
+      role: member.role,
+      nom: member.nom,
+      actif: true,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+  }
+  const nextSession = await loadUserSession(uid);
+  if (!nextSession) {
+    throw new Error('Impossible de charger le dossier sélectionné.');
+  }
+  return nextSession;
 }
 
 export async function loginWithEmail(email: string, password: string): Promise<SessionContext | null> {
@@ -298,8 +385,20 @@ export async function registerCompanyAsCreator(
     handleFirestoreError(error, OperationType.WRITE, `entreprises/${entrepriseId}`);
   }
 
-  // Lot 2 : audit initial + données de démonstration facultatives (5 salariés fictifs)
+  // Lot 2 : audit initial + indexation multi-dossiers + données de démonstration facultatives
   const batch2 = writeBatch(batch2Db);
+  batch2.set(doc(batch2Db, 'users', targetUid, 'dossiers', entrepriseId), {
+    entrepriseId,
+    entrepriseNom,
+    role: 'admin' as UserRole,
+    creeParUid: targetUid,
+    creeParNom: adminNom,
+    modifieParUid: targetUid,
+    modifieParNom: adminNom,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
   const auditId = generateSafeId('aud');
   batch2.set(doc(batch2Db, 'entreprises', entrepriseId, 'audit', auditId), {
     id: auditId,
@@ -664,6 +763,10 @@ export async function updateEntrepriseProfile(params: {
     email: string;
     ifu: string;
     rccm: string;
+    capitalSocial?: string;
+    banqueNom?: string;
+    ribIban?: string;
+    conditionsPaiementDefaut?: string;
     logoDataUrl?: string;
     parametres: EntrepriseParametres;
   };
@@ -678,6 +781,10 @@ export async function updateEntrepriseProfile(params: {
     email: params.updates.email.trim(),
     ifu: params.updates.ifu.trim(),
     rccm: params.updates.rccm.trim(),
+    capitalSocial: (params.updates.capitalSocial || '').trim(),
+    banqueNom: (params.updates.banqueNom || '').trim(),
+    ribIban: (params.updates.ribIban || '').trim(),
+    conditionsPaiementDefaut: (params.updates.conditionsPaiementDefaut || 'comptant').trim(),
     parametres: params.updates.parametres,
     updatedAt: now,
   };

@@ -13,11 +13,13 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { BRAND_COLORS, STATUT_SALARIE_COLOR } from '../lib/colorCodes';
+import { validateMontantFCFA } from '../lib/fcfa';
 import { resizeAvatarFileToDataUrl } from '../lib/imageUtils';
 import { listDepartements } from '../services/departementService';
 import { generateAttestationTravailPdf, generateSalariesListPdf } from '../services/pdfService';
 import { deleteSalarie, listSalaries, SalarieFormPayload, saveSalarie } from '../services/salarieService';
 import { EmployeeAvatar } from './EmployeeAvatar';
+import { MontantFcfaInput } from './MontantFcfaInput';
 import {
   Departement,
   formatDateFR,
@@ -92,6 +94,12 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
   const [formOpen, setFormOpen] = useState(false);
   const [formTab, setFormTab] = useState<'admin' | 'remuneration'>('admin');
   const [form, setForm] = useState<SalarieFormPayload>(() => createEmptyForm('MAT-001'));
+  const [remStr, setRemStr] = useState({
+    salaireBase: '150000',
+    indemniteLogement: '0',
+    indemniteTransport: '25000',
+    primeFonction: '0',
+  });
   const [photoProcessing, setPhotoProcessing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -193,7 +201,14 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
   const openCreate = () => {
     if (!canWrite) return;
     const nextNum = String(salaries.length + 1).padStart(3, '0');
-    setForm(createEmptyForm(`MAT-${nextNum}`, registeredDepartements[0]?.nom || ''));
+    const empty = createEmptyForm(`MAT-${nextNum}`, registeredDepartements[0]?.nom || '');
+    setForm(empty);
+    setRemStr({
+      salaireBase: String(empty.salaireBase),
+      indemniteLogement: String(empty.indemniteLogement),
+      indemniteTransport: String(empty.indemniteTransport),
+      primeFonction: String(empty.primeFonction),
+    });
     setFormTab('admin');
     setFormError(null);
     setFormOpen(true);
@@ -201,6 +216,10 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
 
   const openEdit = (sal: SalarieComplet) => {
     if (!canWrite) return;
+    const base = sal.remuneration?.salaireBase ?? 0;
+    const log = sal.remuneration?.indemniteLogement ?? 0;
+    const tr = sal.remuneration?.indemniteTransport ?? 0;
+    const pr = sal.remuneration?.primeFonction ?? 0;
     setForm({
       id: sal.id,
       matricule: sal.matricule,
@@ -224,14 +243,20 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
       numeroCnss: sal.numeroCnss || '',
       personneContactUrgence: sal.personneContactUrgence || '',
       photoDataUrl: sal.photoDataUrl || '',
-      salaireBase: sal.remuneration?.salaireBase ?? 0,
-      indemniteLogement: sal.remuneration?.indemniteLogement ?? 0,
-      indemniteTransport: sal.remuneration?.indemniteTransport ?? 0,
-      primeFonction: sal.remuneration?.primeFonction ?? 0,
+      salaireBase: base,
+      indemniteLogement: log,
+      indemniteTransport: tr,
+      primeFonction: pr,
       modePaiement: sal.remuneration?.modePaiement ?? 'Virement',
       banque: sal.remuneration?.banque ?? '',
       rib: sal.remuneration?.rib ?? '',
       numeroMobileMoney: sal.remuneration?.numeroMobileMoney ?? '',
+    });
+    setRemStr({
+      salaireBase: String(base),
+      indemniteLogement: String(log),
+      indemniteTransport: String(tr),
+      primeFonction: String(pr),
     });
     setFormTab('admin');
     setFormError(null);
@@ -276,12 +301,31 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
       return;
     }
 
+    const baseCheck = validateMontantFCFA(remStr.salaireBase, {
+      allowZero: form.typeContrat === 'Stage',
+    });
+    const logCheck = validateMontantFCFA(remStr.indemniteLogement, { allowZero: true });
+    const trCheck = validateMontantFCFA(remStr.indemniteTransport, { allowZero: true });
+    const prCheck = validateMontantFCFA(remStr.primeFonction, { allowZero: true });
+    const invalidRem = [baseCheck, logCheck, trCheck, prCheck].find((r) => !r.valid);
+    if (invalidRem) {
+      setFormTab('remuneration');
+      setFormError(invalidRem.error || 'Le montant doit être un entier supérieur ou égal à 1 FCFA');
+      return;
+    }
+
     setSaving(true);
     try {
       await saveSalarie({
         entrepriseId: session.entreprise.id,
         actor: session.utilisateur,
-        form,
+        form: {
+          ...form,
+          salaireBase: baseCheck.value,
+          indemniteLogement: logCheck.value,
+          indemniteTransport: trCheck.value,
+          primeFonction: prCheck.value,
+        },
       });
       setFormOpen(false);
       await loadData();
@@ -1234,55 +1278,54 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
                       <label className="block text-xs font-medium">Salaire de base mensuel (FCFA) *</label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={500}
-                        required
-                        value={form.salaireBase}
-                        onChange={(e) =>
-                          setForm((f) => ({ ...f, salaireBase: Number(e.target.value) || 0 }))
-                        }
-                        className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+                      <MontantFcfaInput
+                        allowZero={form.typeContrat === 'Stage'}
+                        value={remStr.salaireBase}
+                        onChange={(val) => {
+                          setRemStr((s) => ({ ...s, salaireBase: val }));
+                          const check = validateMontantFCFA(val, { allowZero: true });
+                          if (check.valid) setForm((f) => ({ ...f, salaireBase: check.value }));
+                        }}
+                        className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                       />
                     </div>
                     <div className="space-y-1.5">
                       <label className="block text-xs font-medium">Indemnité de logement (FCFA)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={500}
-                        value={form.indemniteLogement}
-                        onChange={(e) =>
-                          setForm((f) => ({ ...f, indemniteLogement: Number(e.target.value) || 0 }))
-                        }
-                        className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+                      <MontantFcfaInput
+                        allowZero
+                        value={remStr.indemniteLogement}
+                        onChange={(val) => {
+                          setRemStr((s) => ({ ...s, indemniteLogement: val }));
+                          const check = validateMontantFCFA(val, { allowZero: true });
+                          if (check.valid) setForm((f) => ({ ...f, indemniteLogement: check.value }));
+                        }}
+                        className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                       />
                     </div>
                     <div className="space-y-1.5">
                       <label className="block text-xs font-medium">Indemnité de transport (FCFA)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={500}
-                        value={form.indemniteTransport}
-                        onChange={(e) =>
-                          setForm((f) => ({ ...f, indemniteTransport: Number(e.target.value) || 0 }))
-                        }
-                        className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+                      <MontantFcfaInput
+                        allowZero
+                        value={remStr.indemniteTransport}
+                        onChange={(val) => {
+                          setRemStr((s) => ({ ...s, indemniteTransport: val }));
+                          const check = validateMontantFCFA(val, { allowZero: true });
+                          if (check.valid) setForm((f) => ({ ...f, indemniteTransport: check.value }));
+                        }}
+                        className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                       />
                     </div>
                     <div className="space-y-1.5">
                       <label className="block text-xs font-medium">Prime de fonction (FCFA)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={500}
-                        value={form.primeFonction}
-                        onChange={(e) =>
-                          setForm((f) => ({ ...f, primeFonction: Number(e.target.value) || 0 }))
-                        }
-                        className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+                      <MontantFcfaInput
+                        allowZero
+                        value={remStr.primeFonction}
+                        onChange={(val) => {
+                          setRemStr((s) => ({ ...s, primeFonction: val }));
+                          const check = validateMontantFCFA(val, { allowZero: true });
+                          if (check.valid) setForm((f) => ({ ...f, primeFonction: check.value }));
+                        }}
+                        className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                       />
                     </div>
                   </div>

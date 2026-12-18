@@ -19,7 +19,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["admin", "comptable", "rh", "dg", "dt", "guerite"]
+          "enum": ["admin", "comptable", "aide_comptable", "auditeur", "rh", "dg", "dt", "guerite"]
         },
         "nom": {
           "type": "string",
@@ -86,6 +86,22 @@
           "type": "string",
           "maxLength": 60
         },
+        "capitalSocial": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "banqueNom": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "ribIban": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "conditionsPaiementDefaut": {
+          "type": "string",
+          "maxLength": 30
+        },
         "logoDataUrl": {
           "type": "string",
           "maxLength": 150000
@@ -139,7 +155,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["admin", "comptable", "rh", "dg", "dt", "guerite"]
+          "enum": ["admin", "comptable", "aide_comptable", "auditeur", "rh", "dg", "dt", "guerite"]
         },
         "nom": {
           "type": "string",
@@ -235,7 +251,7 @@
         },
         "acteurRole": {
           "type": "string",
-          "enum": ["admin", "comptable", "rh", "dg", "dt", "guerite"]
+          "enum": ["admin", "comptable", "aide_comptable", "auditeur", "rh", "dg", "dt", "guerite"]
         },
         "action": {
           "type": "string",
@@ -602,23 +618,65 @@
     },
     "Tiers": {
       "title": "Tiers",
-      "description": "Fiche client ou fournisseur liée aux écritures comptables.",
+      "description": "Fiche client, fournisseur ou mixte (Les deux) conforme SYSCOHADA.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "type": { "type": "string", "enum": ["Client", "Fournisseur"] },
-        "nom": { "type": "string", "maxLength": 160 },
+        "type": { "type": "string", "enum": ["Client", "Fournisseur", "Les deux"] },
+        "nom": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "nomCommercial": { "type": "string", "maxLength": 160 },
         "contactNom": { "type": "string", "maxLength": 120 },
         "telephone": { "type": "string", "maxLength": 40 },
         "email": { "type": "string", "maxLength": 180 },
         "adresse": { "type": "string", "maxLength": 250 },
+        "ville": { "type": "string", "maxLength": 100 },
+        "rccm": { "type": "string", "maxLength": 60 },
         "ifu": { "type": "string", "maxLength": 60 },
+        "conditionsPaiement": { "type": "string", "enum": ["comptant", "15 j", "30 j", "60 j"] },
+        "compteClient": { "type": "string", "maxLength": 20 },
+        "compteFournisseur": { "type": "string", "maxLength": 20 },
+        "statut": { "type": "string", "enum": ["Actif", "Archivé"] },
         "notes": { "type": "string", "maxLength": 500 },
+        "creeParNom": { "type": "string", "maxLength": 120 },
+        "modifieParNom": { "type": "string", "maxLength": 120 },
+        "archiveParNom": { "type": "string", "maxLength": 120 },
+        "archiveLe": { "type": "string", "maxLength": 20 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "entrepriseId", "type", "nom"]
+      "required": ["id", "entrepriseId", "type", "nom", "conditionsPaiement", "statut"]
+    },
+    "FactureTiers": {
+      "title": "FactureTiers",
+      "description": "Facture client émise ou facture fournisseur reçue en FCFA avec échéance pour suivi des soldes et balance âgée.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tiersId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tiersNom": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "sens": { "type": "string", "enum": ["Client", "Fournisseur"] },
+        "nature": { "type": "string", "enum": ["Facture", "Avoir"] },
+        "numeroFacture": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "dateFacture": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "dateEcheance": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "libelle": { "type": "string", "minLength": 1, "maxLength": 250 },
+        "montantTTC": { "type": "number" },
+        "tauxTva": { "type": "number" },
+        "montantHT": { "type": "number" },
+        "montantTVA": { "type": "number" },
+        "compteImputation": { "type": "string", "maxLength": 20 },
+        "ecritureComptaId": { "type": "string", "maxLength": 128 },
+        "documentCommercialId": { "type": "string", "maxLength": 128 },
+        "factureOrigineId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "creeParNom": { "type": "string", "maxLength": 120 },
+        "modifieParNom": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "tiersId", "tiersNom", "sens", "numeroFacture", "dateFacture", "dateEcheance", "libelle", "montantTTC", "creeParNom"]
     },
     "EcritureComptable": {
       "title": "EcritureComptable",
@@ -637,8 +695,12 @@
         "montant": { "type": "number" },
         "tiersId": { "type": "string", "maxLength": 128 },
         "tiersNom": { "type": "string", "maxLength": 160 },
+        "factureId": { "type": "string", "maxLength": 128 },
         "paieMoisRef": { "type": "string", "maxLength": 20 },
+        "compteContrepartie": { "type": "string", "maxLength": 20 },
+        "ecritureComptaId": { "type": "string", "maxLength": 128 },
         "creeParNom": { "type": "string", "maxLength": 120 },
+        "modifieParNom": { "type": "string", "maxLength": 120 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -695,12 +757,235 @@
         "agentSortieNom": { "type": "string", "maxLength": 120 }
       },
       "required": ["id", "entrepriseId", "categorie", "nom", "statut", "dateJour", "heureEntree", "agentEntreeNom"]
+    },
+    "UserDossier": {
+      "title": "UserDossier",
+      "description": "Index des dossiers entreprises accessibles par un utilisateur pour le multi-entreprises.",
+      "type": "object",
+      "properties": {
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseNom": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin", "comptable", "aide_comptable", "auditeur", "rh", "dg", "dt", "guerite"] },
+        "creeParUid": { "type": "string", "maxLength": 128 },
+        "creeParNom": { "type": "string", "maxLength": 120 },
+        "modifieParUid": { "type": "string", "maxLength": 128 },
+        "modifieParNom": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entrepriseId", "entrepriseNom", "role", "creeParUid", "creeParNom", "modifieParUid", "modifieParNom"]
+    },
+    "ExerciceComptable": {
+      "title": "ExerciceComptable",
+      "description": "Exercice comptable annuel (Ouvert / Clôturé) pour la comptabilité multi-exercices SYSCOHADA.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 4, "maxLength": 12 },
+        "libelle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "dateDebut": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "dateFin": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "statut": { "type": "string", "enum": ["Ouvert", "Clôturé"] },
+        "estCourant": { "type": "boolean" },
+        "clotureParNom": { "type": "string", "maxLength": 120 },
+        "dateCloture": { "type": "string", "maxLength": 20 },
+        "creeParUid": { "type": "string", "maxLength": 128 },
+        "creeParNom": { "type": "string", "maxLength": 120 },
+        "modifieParUid": { "type": "string", "maxLength": 128 },
+        "modifieParNom": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "code", "libelle", "dateDebut", "dateFin", "statut", "estCourant", "creeParUid", "creeParNom", "modifieParUid", "modifieParNom"]
+    },
+    "CompteComptable": {
+      "title": "CompteComptable",
+      "description": "Compte du Plan Comptable Général SYSCOHADA révisé (Classes 1 à 8).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "numero": { "type": "string", "minLength": 2, "maxLength": 16 },
+        "intitule": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "classe": { "type": "number" },
+        "sensNormal": { "type": "string", "enum": ["Débit", "Crédit", "Mixte"] },
+        "lettrable": { "type": "boolean" },
+        "estCollectif": { "type": "boolean" },
+        "tiersId": { "type": "string", "maxLength": 128 },
+        "statut": { "type": "string", "enum": ["Actif", "Inactif"] },
+        "estSysteme": { "type": "boolean" },
+        "creeParUid": { "type": "string", "maxLength": 128 },
+        "creeParNom": { "type": "string", "maxLength": 120 },
+        "modifieParUid": { "type": "string", "maxLength": 128 },
+        "modifieParNom": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "numero", "intitule", "classe", "sensNormal", "lettrable", "statut", "creeParUid", "creeParNom", "modifieParUid", "modifieParNom"]
+    },
+    "JournalComptable": {
+      "title": "JournalComptable",
+      "description": "Journal auxiliaire comptable SYSCOHADA (ACH, VTE, BQ, CAI, PAIE, OD, AN).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 12 },
+        "libelle": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "type": { "type": "string", "enum": ["Achats", "Ventes", "Trésorerie", "Paie", "Opérations Diverses", "À Nouveaux"] },
+        "compteContrepartie": { "type": "string", "maxLength": 16 },
+        "statut": { "type": "string", "enum": ["Actif", "Inactif"] },
+        "creeParUid": { "type": "string", "maxLength": 128 },
+        "creeParNom": { "type": "string", "maxLength": 120 },
+        "modifieParUid": { "type": "string", "maxLength": 128 },
+        "modifieParNom": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "code", "libelle", "type", "statut", "creeParUid", "creeParNom", "modifieParUid", "modifieParNom"]
+    },
+    "EcriturePartieDouble": {
+      "title": "EcriturePartieDouble",
+      "description": "Écriture comptable en partie double équilibrée (Débit = Crédit en FCFA sans décimales), immuable après validation et corrigeable uniquement par extourne.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "exerciceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "exerciceCode": { "type": "string", "minLength": 4, "maxLength": 12 },
+        "journalId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "journalCode": { "type": "string", "minLength": 2, "maxLength": 12 },
+        "numeroPiece": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "dateEcriture": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "mois": { "type": "string", "minLength": 7, "maxLength": 10 },
+        "libelle": { "type": "string", "minLength": 2, "maxLength": 250 },
+        "referenceExterne": { "type": "string", "maxLength": 80 },
+        "lignes": { "type": "array" },
+        "totalDebit": { "type": "number" },
+        "totalCredit": { "type": "number" },
+        "statut": { "type": "string", "enum": ["Brouillon", "Validée"] },
+        "origine": { "type": "string", "enum": ["MANUELLE", "EXTOURNE", "DEMO", "FACTURE", "PAIEMENT", "PAIE", "CAISSE"] },
+        "sourceRefId": { "type": "string", "maxLength": 128 },
+        "estExtourne": { "type": "boolean" },
+        "ecritureOrigineId": { "type": "string", "maxLength": 128 },
+        "ecritureOriginePiece": { "type": "string", "maxLength": 60 },
+        "extourneeParId": { "type": "string", "maxLength": 128 },
+        "extourneeParPiece": { "type": "string", "maxLength": 60 },
+        "motifExtourne": { "type": "string", "maxLength": 250 },
+        "valideeParUid": { "type": "string", "maxLength": 128 },
+        "valideeParNom": { "type": "string", "maxLength": 120 },
+        "valideeLe": { "type": "string", "maxLength": 20 },
+        "creeParUid": { "type": "string", "maxLength": 128 },
+        "creeParNom": { "type": "string", "maxLength": 120 },
+        "modifieParUid": { "type": "string", "maxLength": 128 },
+        "modifieParNom": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "exerciceId", "exerciceCode", "journalId", "journalCode", "numeroPiece", "dateEcriture", "mois", "libelle", "lignes", "totalDebit", "totalCredit", "statut", "origine", "estExtourne", "creeParUid", "creeParNom", "modifieParUid", "modifieParNom"]
+    },
+    "DocumentCommercial": {
+      "title": "DocumentCommercial",
+      "description": "Pièce commerciale (Devis, Bon de commande, Facture vente/achat, Avoir vente/achat) avec numérotation continue annuelle et TVA paramétrable.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "flux": { "type": "string", "enum": ["Vente", "Achat"] },
+        "type": { "type": "string", "enum": ["DEVIS", "FACTURE_VENTE", "AVOIR_VENTE", "BON_COMMANDE", "FACTURE_ACHAT", "AVOIR_ACHAT"] },
+        "annee": { "type": "string", "minLength": 4, "maxLength": 4 },
+        "sequence": { "type": "number" },
+        "numero": { "type": "string", "minLength": 4, "maxLength": 60 },
+        "referenceFournisseur": { "type": "string", "maxLength": 80 },
+        "tiersId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "tiersNom": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "tiersIfu": { "type": "string", "maxLength": 60 },
+        "tiersRccm": { "type": "string", "maxLength": 60 },
+        "tiersAdresse": { "type": "string", "maxLength": 250 },
+        "dateEmission": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "dateEcheance": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "mois": { "type": "string", "minLength": 7, "maxLength": 10 },
+        "conditionsPaiement": { "type": "string", "enum": ["comptant", "15 j", "30 j", "60 j"] },
+        "objet": { "type": "string", "minLength": 1, "maxLength": 250 },
+        "lignes": { "type": "array" },
+        "totalHT": { "type": "number" },
+        "totalTVA18": { "type": "number" },
+        "totalExonere": { "type": "number" },
+        "totalTauxZero": { "type": "number" },
+        "totalTTC": { "type": "number" },
+        "retenueSourcePct": { "type": "number" },
+        "retenueSourceNature": { "type": "string", "maxLength": 120 },
+        "retenueSourceMontant": { "type": "number" },
+        "netAPayer": { "type": "number" },
+        "statut": { "type": "string", "enum": ["Brouillon", "Validé", "Converti", "Annulé par avoir"] },
+        "docOrigineId": { "type": "string", "maxLength": 128 },
+        "docOrigineNumero": { "type": "string", "maxLength": 60 },
+        "convertiEnId": { "type": "string", "maxLength": 128 },
+        "convertiEnNumero": { "type": "string", "maxLength": 60 },
+        "ecritureComptaId": { "type": "string", "maxLength": 128 },
+        "ecritureComptaPiece": { "type": "string", "maxLength": 60 },
+        "factureTiersId": { "type": "string", "maxLength": 128 },
+        "relancesCount": { "type": "number" },
+        "derniereRelanceLe": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "creeParUid": { "type": "string", "maxLength": 128 },
+        "creeParNom": { "type": "string", "maxLength": 120 },
+        "modifieParUid": { "type": "string", "maxLength": 128 },
+        "modifieParNom": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "flux", "type", "annee", "sequence", "numero", "tiersId", "tiersNom", "dateEmission", "dateEcheance", "mois", "conditionsPaiement", "objet", "lignes", "totalHT", "totalTVA18", "totalTTC", "netAPayer", "statut", "creeParUid", "creeParNom", "modifieParUid", "modifieParNom"]
+    },
+    "RelanceClient": {
+      "title": "RelanceClient",
+      "description": "Historique immuable des relances clients émises pour factures échues.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "documentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "numeroFacture": { "type": "string", "maxLength": 60 },
+        "tiersId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "tiersNom": { "type": "string", "maxLength": 160 },
+        "dateRelance": { "type": "string", "maxLength": 20 },
+        "canal": { "type": "string", "enum": ["PDF / Courrier", "E-mail", "Téléphone", "WhatsApp"] },
+        "niveau": { "type": "number" },
+        "montantDu": { "type": "number" },
+        "message": { "type": "string", "maxLength": 500 },
+        "creeParUid": { "type": "string", "maxLength": 128 },
+        "creeParNom": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "documentId", "numeroFacture", "tiersId", "tiersNom", "dateRelance", "canal", "niveau", "montantDu", "creeParUid", "creeParNom"]
+    },
+    "CompteurComptaAnnuel": {
+      "title": "CompteurComptaAnnuel",
+      "description": "Compteur séquentiel annuel par type de document commercial pour garantir la numérotation continue sans rupture.",
+      "type": "object",
+      "properties": {
+        "annee": { "type": "string", "minLength": 4, "maxLength": 4 },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "DEVIS": { "type": "number" },
+        "FACTURE_VENTE": { "type": "number" },
+        "AVOIR_VENTE": { "type": "number" },
+        "BON_COMMANDE": { "type": "number" },
+        "FACTURE_ACHAT": { "type": "number" },
+        "AVOIR_ACHAT": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["annee", "entrepriseId", "DEVIS", "FACTURE_VENTE", "AVOIR_VENTE", "BON_COMMANDE", "FACTURE_ACHAT", "AVOIR_ACHAT"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserLookup" },
       "description": "Table de routage utilisateur vers entrepriseId et rôle"
+    },
+    "/users/{userId}/dossiers/{dossierId}": {
+      "schema": { "$ref": "#/entities/UserDossier" },
+      "description": "Liste des dossiers entreprises accessibles par l'utilisateur"
     },
     "/entreprises/{entrepriseId}": {
       "schema": { "$ref": "#/entities/Entreprise" },
@@ -752,11 +1037,43 @@
     },
     "/entreprises/{entrepriseId}/tiers/{tiersId}": {
       "schema": { "$ref": "#/entities/Tiers" },
-      "description": "Répertoire des clients et fournisseurs"
+      "description": "Répertoire des clients, fournisseurs et tiers mixtes (SYSCOHADA)"
+    },
+    "/entreprises/{entrepriseId}/factures_tiers/{factureId}": {
+      "schema": { "$ref": "#/entities/FactureTiers" },
+      "description": "Factures clients émises et factures fournisseurs reçues"
     },
     "/entreprises/{entrepriseId}/ecritures/{ecritureId}": {
       "schema": { "$ref": "#/entities/EcritureComptable" },
       "description": "Journal de caisse et écritures comptables"
+    },
+    "/entreprises/{entrepriseId}/exercices/{exerciceId}": {
+      "schema": { "$ref": "#/entities/ExerciceComptable" },
+      "description": "Exercices comptables SYSCOHADA (Ouvert / Clôturé)"
+    },
+    "/entreprises/{entrepriseId}/comptes_comptables/{compteId}": {
+      "schema": { "$ref": "#/entities/CompteComptable" },
+      "description": "Plan Comptable Général SYSCOHADA révisé de l'entreprise"
+    },
+    "/entreprises/{entrepriseId}/journaux/{journalId}": {
+      "schema": { "$ref": "#/entities/JournalComptable" },
+      "description": "Journaux auxiliaires comptables (ACH, VTE, BQ, CAI, PAIE, OD, AN)"
+    },
+    "/entreprises/{entrepriseId}/ecritures_comptables/{ecritureId}": {
+      "schema": { "$ref": "#/entities/EcriturePartieDouble" },
+      "description": "Écritures comptables en partie double SYSCOHADA (immuables après validation)"
+    },
+    "/entreprises/{entrepriseId}/documents_commerciaux/{docId}": {
+      "schema": { "$ref": "#/entities/DocumentCommercial" },
+      "description": "Devis, Bons de commande, Factures et Avoirs clients/fournisseurs"
+    },
+    "/entreprises/{entrepriseId}/relances_clients/{relanceId}": {
+      "schema": { "$ref": "#/entities/RelanceClient" },
+      "description": "Historique immuable des relances de paiement clients"
+    },
+    "/entreprises/{entrepriseId}/compteurs_compta/{annee}": {
+      "schema": { "$ref": "#/entities/CompteurComptaAnnuel" },
+      "description": "Compteurs annuels séquentiels de numérotation commerciale"
     },
     "/entreprises/{entrepriseId}/paies/{bulletinId}": {
       "schema": { "$ref": "#/entities/BulletinPaie" },

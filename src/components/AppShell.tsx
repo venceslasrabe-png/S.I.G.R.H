@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import {
   Award,
+  BookOpen,
   Briefcase,
   Building2,
   CalendarDays,
   Clock,
   FileSpreadsheet,
+  FileText,
   History,
   LayoutDashboard,
   LogOut,
@@ -44,7 +46,9 @@ export const NAV_ITEMS: NavItemConfig[] = [
   { id: 'recrutement', label: 'Recrutement', shortLabel: 'Recrut.', icon: Briefcase, implemented: true },
   { id: 'paie', label: 'Paie & Bulletins', shortLabel: 'Paie', icon: FileSpreadsheet, implemented: true },
   { id: 'tiers', label: 'Clients & Fournisseurs', shortLabel: 'Tiers', icon: Building2, implemented: true },
-  { id: 'caisse', label: 'Caisse & Compta', shortLabel: 'Caisse', icon: Wallet, implemented: true },
+  { id: 'ventes_achats', label: 'Ventes, Achats & TVA', shortLabel: 'Ventes/TVA', icon: FileText, implemented: true },
+  { id: 'caisse', label: 'Caisse & Trésorerie', shortLabel: 'Caisse', icon: Wallet, implemented: true },
+  { id: 'comptabilite', label: 'Compta SYSCOHADA', shortLabel: 'Compta', icon: BookOpen, implemented: true },
   { id: 'guerite', label: 'Guérite', shortLabel: 'Guérite', icon: Shield, implemented: true },
   { id: 'utilisateurs', label: 'Utilisateurs & Rôles', shortLabel: 'Utilisateurs', icon: UserCheck, implemented: true },
   { id: 'audit', label: 'Journal d’audit', shortLabel: 'Audit', icon: History, implemented: true },
@@ -394,7 +398,9 @@ export function AppShell({
           <div className={`px-4 lg:px-8 py-2 text-xs font-medium ${BRAND_COLORS.readOnlyBanner}`}>
             {utilisateur.role === 'dt'
               ? 'Profil Directeur Technique : consultation en lecture seule, sans accès aux rémunérations.'
-              : 'Profil Directeur Général : consultation en lecture seule sur l’ensemble des modules.'}
+              : utilisateur.role === 'auditeur'
+                ? 'Profil Auditeur / Expert-Comptable : révision comptable en lecture seule, exports et journal d’audit autorisés.'
+                : 'Profil Directeur Général : consultation en lecture seule sur l’ensemble des modules.'}
           </div>
         )}
 

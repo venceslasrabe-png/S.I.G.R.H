@@ -10,7 +10,16 @@ import {
 } from '../services/authService';
 import { formatDateTimeFR, ROLE_META, UserRole, UtilisateurEntreprise } from '../types';
 
-const ROLES_LIST: UserRole[] = ['admin', 'comptable', 'rh', 'dg', 'dt', 'guerite'];
+const ROLES_LIST: UserRole[] = [
+  'admin',
+  'comptable',
+  'aide_comptable',
+  'auditeur',
+  'rh',
+  'dg',
+  'dt',
+  'guerite',
+];
 
 export function UsersModule() {
   const { session } = useAuth();

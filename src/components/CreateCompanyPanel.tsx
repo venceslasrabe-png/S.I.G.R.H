@@ -237,32 +237,30 @@ export function CreateCompanyPanel({
           </p>
         </div>
 
-        {!hasExistingSession && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg">
-            <button
-              type="button"
-              onClick={() => setTargetMode('self')}
-              className={`min-h-[40px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                targetMode === 'self'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              Pour mon compte ({PLATFORM_CREATOR_EMAIL})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTargetMode('client')}
-              className={`min-h-[40px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                targetMode === 'client'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              Pour un client (autre e-mail)
-            </button>
-          </div>
-        )}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg">
+          <button
+            type="button"
+            onClick={() => setTargetMode('self')}
+            className={`min-h-[40px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+              targetMode === 'self'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            {hasExistingSession ? 'Nouveau dossier (mon compte)' : `Pour mon compte (${PLATFORM_CREATOR_EMAIL})`}
+          </button>
+          <button
+            type="button"
+            onClick={() => setTargetMode('client')}
+            className={`min-h-[40px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+              targetMode === 'client'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            Pour un client (autre e-mail)
+          </button>
+        </div>
 
         <div className="space-y-1.5">
           <label htmlFor="reg-company" className="block text-sm font-medium text-slate-700 dark:text-slate-200">

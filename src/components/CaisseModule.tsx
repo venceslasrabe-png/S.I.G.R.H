@@ -17,6 +17,14 @@ import {
   MODE_PAIEMENT_COLOR,
 } from '../lib/colorCodes';
 import {
+  CAISSE_CATEGORIE_COMPTES,
+  resolveTresorerieMapping,
+} from '../lib/syscohadaPlanComptable';
+import { assertEcritureTiersCoherence } from '../lib/syscohadaUtils';
+import { validateMontantFCFA } from '../lib/fcfa';
+import { MontantFcfaInput } from './MontantFcfaInput';
+import { listComptesComptables } from '../services/comptabiliteService';
+import {
   comptabiliserPaieDuMois,
   deleteEcriture,
   listEcritures,
@@ -25,6 +33,7 @@ import {
 } from '../services/financeService';
 import { exportToCsv, generateCaisseJournalPdf, generateRecuPdf } from '../services/pdfService';
 import {
+  CompteComptable,
   EcritureComptable,
   formatDateFR,
   formatFCFA,
@@ -45,6 +54,7 @@ export function CaisseModule() {
   const { session } = useAuth();
   const [ecritures, setEcritures] = useState<EcritureComptable[]>([]);
   const [tiers, setTiers] = useState<Tiers[]>([]);
+  const [comptesPlan, setComptesPlan] = useState<CompteComptable[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
@@ -63,8 +73,11 @@ export function CaisseModule() {
   const [eMode, setEMode] = useState<ModePaiement>('Espèces');
   const [ePiece, setEPiece] = useState('');
   const [eLibelle, setELibelle] = useState('');
-  const [eMontant, setEMontant] = useState(0);
+  const [eMontantStr, setEMontantStr] = useState('');
   const [eTiersId, setETiersId] = useState('');
+  const [eCompteContrepartie, setECompteContrepartie] = useState(
+    CAISSE_CATEGORIE_COMPTES[CATEGORIES_ENTREES[0]]?.numero || '701100'
+  );
   const [saving, setSaving] = useState(false);
 
   const [confirmDelete, setConfirmDelete] = useState<EcritureComptable | null>(null);
@@ -79,12 +92,14 @@ export function CaisseModule() {
     setLoading(true);
     setError(null);
     try {
-      const [eList, tList] = await Promise.all([
+      const [eList, tList, cptList] = await Promise.all([
         listEcritures(session.entreprise.id),
         listTiers(session.entreprise.id),
+        listComptesComptables(session.entreprise.id).catch(() => [] as CompteComptable[]),
       ]);
       setEcritures(eList);
       setTiers(tList);
+      setComptesPlan(cptList.filter((c) => c.statut === 'Actif'));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur lors du chargement de la caisse.');
     } finally {
@@ -165,8 +180,9 @@ export function CaisseModule() {
     setEMode('Espèces');
     setEPiece(`PC-${new Date().getFullYear()}-${nextNum}`);
     setELibelle('');
-    setEMontant(0);
+    setEMontantStr('');
     setETiersId('');
+    setECompteContrepartie(CAISSE_CATEGORIE_COMPTES[CATEGORIES_ENTREES[0]]?.numero || '701100');
     setShowForm(true);
   };
 
@@ -179,19 +195,34 @@ export function CaisseModule() {
     setEMode(e.modePaiement);
     setEPiece(e.numeroPiece);
     setELibelle(e.libelle);
-    setEMontant(e.montant);
+    setEMontantStr(e.montant > 0 ? String(Math.round(e.montant)) : '');
     setETiersId(e.tiersId || '');
+    setECompteContrepartie(
+      e.compteContrepartie || CAISSE_CATEGORIE_COMPTES[e.categorie]?.numero || '658000'
+    );
     setShowForm(true);
   };
 
   const handleSave = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (!canWrite) return;
-    const selectedTiers = tiers.find((t) => t.id === eTiersId);
-    setSaving(true);
+    const selectedTiers = tiers.find((t) => t.id === eTiersId) || null;
     setError(null);
+    setInfoMsg(null);
+    const montantCheck = validateMontantFCFA(eMontantStr);
+    if (!montantCheck.valid) {
+      setError(montantCheck.error || 'Le montant doit être un entier supérieur ou égal à 1 FCFA');
+      return;
+    }
     try {
-      await saveEcriture({
+      assertEcritureTiersCoherence(eType, selectedTiers);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Incohérence comptable détectée.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await saveEcriture({
         entrepriseId: session.entreprise.id,
         actor: session.utilisateur,
         id: eId,
@@ -201,11 +232,16 @@ export function CaisseModule() {
         modePaiement: eMode,
         numeroPiece: ePiece,
         libelle: eLibelle,
-        montant: eMontant,
+        montant: montantCheck.value,
         tiersId: selectedTiers?.id || '',
         tiersNom: selectedTiers?.nom || '',
+        tiersObj: selectedTiers,
+        compteContrepartie: selectedTiers ? undefined : eCompteContrepartie,
       });
       setShowForm(false);
+      setInfoMsg(
+        `Opération ${ePiece} enregistrée et comptabilisée en partie double (pièce ${res.numeroPieceCompta}).`
+      );
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur lors de la sauvegarde.');
@@ -226,7 +262,7 @@ export function CaisseModule() {
         mois: moisFilter,
       });
       setInfoMsg(
-        `Paie de ${getMonthLabelFR(moisFilter)} comptabilisée (${res.count} bulletins · Nets : ${formatFCFA(res.totalNet)}, Charges : ${formatFCFA(res.totalCharges)}).`
+        `Paie de ${getMonthLabelFR(moisFilter)} comptabilisée en partie double (${res.numeroPiecePaie} · ${res.count} bulletins · Nets : ${formatFCFA(res.totalNet)}, Charges : ${formatFCFA(res.totalCharges)}).`
       );
       await loadData();
     } catch (err) {
@@ -684,6 +720,11 @@ export function CaisseModule() {
               </button>
             </div>
             <form onSubmit={handleSave} className="space-y-3">
+              {error && (
+                <div role="alert" className="p-3 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-xs text-red-700 dark:text-red-200">
+                  {error}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="block text-xs font-medium">Type *</label>
@@ -691,8 +732,12 @@ export function CaisseModule() {
                     value={eType}
                     onChange={(e) => {
                       const next = e.target.value as TypeEcriture;
+                      const nextCat = next === 'Entrée' ? CATEGORIES_ENTREES[0] : CATEGORIES_SORTIES[0];
                       setEType(next);
-                      setECat(next === 'Entrée' ? CATEGORIES_ENTREES[0] : CATEGORIES_SORTIES[0]);
+                      setECat(nextCat);
+                      if (!eTiersId) {
+                        setECompteContrepartie(CAISSE_CATEGORIE_COMPTES[nextCat]?.numero || '');
+                      }
                     }}
                     className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                   >
@@ -714,7 +759,13 @@ export function CaisseModule() {
                   <label className="block text-xs font-medium">Catégorie *</label>
                   <select
                     value={eCat}
-                    onChange={(e) => setECat(e.target.value)}
+                    onChange={(e) => {
+                      const nextCat = e.target.value;
+                      setECat(nextCat);
+                      if (!eTiersId) {
+                        setECompteContrepartie(CAISSE_CATEGORIE_COMPTES[nextCat]?.numero || '');
+                      }
+                    }}
                     className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                   >
                     {categoriesList.map((c) => (
@@ -750,14 +801,11 @@ export function CaisseModule() {
                 </div>
                 <div className="space-y-1">
                   <label className="block text-xs font-medium">Montant (FCFA) *</label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    step={50}
-                    value={eMontant}
-                    onChange={(e) => setEMontant(Number(e.target.value) || 0)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+                  <MontantFcfaInput
+                    value={eMontantStr}
+                    onChange={setEMontantStr}
+                    placeholder="Ex. 10000"
+                    className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                   />
                 </div>
               </div>
@@ -769,13 +817,79 @@ export function CaisseModule() {
                   className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                 >
                   <option value="">— Aucun tiers —</option>
-                  {tiers.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.type} : {t.nom}
-                    </option>
-                  ))}
+                  {tiers
+                    .filter((t) => t.statut !== 'Archivé' || t.id === eTiersId)
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.type} : {t.nom}
+                        {t.statut === 'Archivé' ? ' (Archivé)' : ''}
+                      </option>
+                    ))}
                 </select>
+                {(() => {
+                  const sel = tiers.find((t) => t.id === eTiersId);
+                  if (!sel) return null;
+                  const invalid =
+                    (sel.type === 'Fournisseur' && eType === 'Entrée') ||
+                    (sel.type === 'Client' && eType === 'Sortie');
+                  if (!invalid) return null;
+                  return (
+                    <p className="text-xs text-red-600 dark:text-red-400 font-medium pt-0.5">
+                      Incohérence comptable : un {sel.type.toLowerCase()} ne peut pas enregistrer une {eType.toLowerCase()}.
+                    </p>
+                  );
+                })()}
               </div>
+
+              {/* Imputation SYSCOHADA automatique */}
+              {(() => {
+                const treso = resolveTresorerieMapping(eMode);
+                const sel = tiers.find((t) => t.id === eTiersId);
+                const fallbackAccounts = Array.from(
+                  new Map(
+                    Object.values(CAISSE_CATEGORIE_COMPTES).map((c) => [c.numero, c])
+                  ).values()
+                );
+                const accountOptions =
+                  comptesPlan.length > 0
+                    ? comptesPlan
+                    : fallbackAccounts.map((c) => ({ numero: c.numero, intitule: c.intitule }));
+                return (
+                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-slate-500">Journal &amp; compte trésorerie :</span>
+                      <span className="font-mono font-semibold text-[#1f4e93] dark:text-blue-300">
+                        {treso.journalCode} · {treso.compteNumero} ({treso.compteIntitule})
+                      </span>
+                    </div>
+                    {!sel ? (
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                          Compte de contrepartie SYSCOHADA
+                        </label>
+                        <select
+                          value={eCompteContrepartie}
+                          onChange={(e) => setECompteContrepartie(e.target.value)}
+                          className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                        >
+                          {accountOptions.map((c) => (
+                            <option key={c.numero} value={c.numero}>
+                              {c.numero} — {c.intitule}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-500">
+                        Contrepartie tiers automatique :{' '}
+                        <span className="font-mono font-semibold">
+                          {eType === 'Entrée' ? sel.compteClient || '411000' : sel.compteFournisseur || '401000'}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
               <div className="space-y-1">
                 <label className="block text-xs font-medium">Libellé de l’opération *</label>
                 <input

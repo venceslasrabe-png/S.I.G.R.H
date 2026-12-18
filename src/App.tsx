@@ -3,6 +3,7 @@ import { AppShell } from './components/AppShell';
 import { AuditModule } from './components/AuditModule';
 import { AuthScreen } from './components/AuthScreen';
 import { CaisseModule } from './components/CaisseModule';
+import { ComptabiliteModule } from './components/ComptabiliteModule';
 import { CongesModule } from './components/CongesModule';
 import { CreateCompanyPanel } from './components/CreateCompanyPanel';
 import { DashboardModule } from './components/DashboardModule';
@@ -16,6 +17,7 @@ import { SalariesModule } from './components/SalariesModule';
 import { SettingsModule } from './components/SettingsModule';
 import { TiersModule } from './components/TiersModule';
 import { UsersModule } from './components/UsersModule';
+import { VentesAchatsTvaModule } from './components/VentesAchatsTvaModule';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { isPlatformCreatorEmail } from './services/authService';
@@ -86,7 +88,13 @@ function WorkspaceRouter() {
     if (createCompanyActive && isPlatformCreator) {
       return (
         <div className="max-w-xl">
-          <CreateCompanyPanel hasExistingSession />
+          <CreateCompanyPanel
+            hasExistingSession
+            onSuccessSelf={() => {
+              setCreateCompanyActive(false);
+              setActiveModule('comptabilite');
+            }}
+          />
         </div>
       );
     }
@@ -108,8 +116,12 @@ function WorkspaceRouter() {
         return <PaieModule />;
       case 'tiers':
         return <TiersModule />;
+      case 'ventes_achats':
+        return <VentesAchatsTvaModule />;
       case 'caisse':
         return <CaisseModule />;
+      case 'comptabilite':
+        return <ComptabiliteModule />;
       case 'guerite':
         return <GueriteModule />;
       case 'utilisateurs':
