@@ -34,6 +34,7 @@ import {
   LigneEcriturePartieDouble,
   RegimeTvaLigne,
   RelanceClient,
+  ROLE_PERMISSIONS,
   StatutDocumentCommercial,
   Tiers,
   TypeDocumentCommercial,
@@ -75,6 +76,48 @@ export function isAccountingCommercialType(type: TypeDocumentCommercial): boolea
     type === 'FACTURE_ACHAT' ||
     type === 'AVOIR_ACHAT'
   );
+}
+
+/**
+ * Résout le compte de TVA collectée SYSCOHADA selon le compte de produit :
+ * - Prestations de services (706xxx) et produits divers (758xxx) -> 443200
+ * - Ventes de marchandises / biens (701xxx, 707xxx, autres) -> 443100
+ */
+export function resolveVenteTvaCompte(compteImputation: string): '443100' | '443200' {
+  const match = COMPTES_IMPUTATION_VENTE.find((c) => c.numero === compteImputation);
+  if (match && match.tvaCompte === '443200') return '443200';
+  if (compteImputation.startsWith('706') || compteImputation.startsWith('758')) {
+    return '443200';
+  }
+  return '443100';
+}
+
+export function nextNumeroCommercialPreview(
+  type: TypeDocumentCommercial,
+  annee: string,
+  existingDocs: Array<{ type: TypeDocumentCommercial; annee: string; sequence: number; numero: string }>
+): { sequence: number; numero: string } {
+  const prefix = PREFIX_BY_DOC_TYPE[type];
+  const fullPrefix = `${prefix}-${annee}-`;
+  let maxSeq = 0;
+  for (const d of existingDocs) {
+    if (d.type === type && d.annee === annee) {
+      if (Number.isInteger(d.sequence) && d.sequence > maxSeq) {
+        maxSeq = d.sequence;
+      }
+    }
+    if (d.numero && d.numero.startsWith(fullPrefix)) {
+      const tail = Number(d.numero.slice(fullPrefix.length));
+      if (Number.isInteger(tail) && tail > maxSeq) {
+        maxSeq = tail;
+      }
+    }
+  }
+  const sequence = maxSeq + 1;
+  return {
+    sequence,
+    numero: `${fullPrefix}${String(sequence).padStart(4, '0')}`,
+  };
 }
 
 export interface LigneCommercialeDraftInput {
@@ -268,7 +311,7 @@ async function reserveNextNumeroInTransaction(params: {
   }
 }
 
-function buildCommercialDoubleEntryLines(params: {
+export function buildCommercialDoubleEntryLines(params: {
   type: TypeDocumentCommercial;
   numero: string;
   tiers: Tiers;
@@ -292,10 +335,22 @@ function buildCommercialDoubleEntryLines(params: {
   if (isVente) {
     const compteClient = tiers.compteClient && comptesMap.has(tiers.compteClient) ? tiers.compteClient : '411000';
     const intituleClient = labelOf(compteClient, `Client — ${tiers.nom}`);
-    const tvaCompte = comptesMap.has('443100') ? '443100' : '443200';
+
+    // Ventilation précise TVA collectée : 443100 (biens / 701, 707) vs 443200 (services / 706, 758)
+    const tvaByCompte = new Map<'443100' | '443200', number>();
+    for (const l of totaux.lignes) {
+      if (l.montantTVA > 0) {
+        const cTva = resolveVenteTvaCompte(l.compteImputation);
+        tvaByCompte.set(cTva, (tvaByCompte.get(cTva) || 0) + l.montantTVA);
+      }
+    }
+    const tvaFallbackLabel = (cTva: '443100' | '443200') =>
+      cTva === '443200'
+        ? 'État, TVA facturée sur prestations de services (18 %)'
+        : 'État, TVA facturée sur ventes de marchandises (18 %)';
 
     if (!isAvoir) {
-      // Facture Vente : 411 D (+ 4478 D si retenue) / 70x C / 4431 C
+      // Facture Vente : 411 D (+ 4478 D si retenue) / 70x C / 4431 ou 4432 C
       if (totaux.netAPayer > 0) {
         lignes.push({
           ordre: lignes.length + 1,
@@ -333,20 +388,21 @@ function buildCommercialDoubleEntryLines(params: {
           credit: ht,
         });
       });
-      if (totaux.totalTVA18 > 0) {
+      tvaByCompte.forEach((tvaAmt, cTva) => {
+        if (tvaAmt <= 0) return;
         lignes.push({
           ordre: lignes.length + 1,
-          compteNumero: tvaCompte,
-          compteIntitule: labelOf(tvaCompte, 'État, TVA facturée sur ventes (18 %)'),
+          compteNumero: cTva,
+          compteIntitule: labelOf(cTva, tvaFallbackLabel(cTva)),
           tiersId: tiers.id,
           tiersNom: tiers.nom,
-          libelle: `TVA collectée 18 % — ${numero}`,
+          libelle: `TVA collectée 18 % (${cTva}) — ${numero}`,
           debit: 0,
-          credit: totaux.totalTVA18,
+          credit: tvaAmt,
         });
-      }
+      });
     } else {
-      // Avoir Vente : 70x D / 4431 D / 411 C (+ 4478 C si retenue)
+      // Avoir Vente : 70x D / 4431 ou 4432 D / 411 C (+ 4478 C si retenue)
       htByCompte.forEach((ht, num) => {
         if (ht <= 0) return;
         lignes.push({
@@ -360,18 +416,19 @@ function buildCommercialDoubleEntryLines(params: {
           credit: 0,
         });
       });
-      if (totaux.totalTVA18 > 0) {
+      tvaByCompte.forEach((tvaAmt, cTva) => {
+        if (tvaAmt <= 0) return;
         lignes.push({
           ordre: lignes.length + 1,
-          compteNumero: tvaCompte,
-          compteIntitule: labelOf(tvaCompte, 'État, TVA facturée sur ventes (18 %)'),
+          compteNumero: cTva,
+          compteIntitule: labelOf(cTva, tvaFallbackLabel(cTva)),
           tiersId: tiers.id,
           tiersNom: tiers.nom,
-          libelle: `Régularisation TVA collectée — ${numero}`,
-          debit: totaux.totalTVA18,
+          libelle: `Régularisation TVA collectée (${cTva}) — ${numero}`,
+          debit: tvaAmt,
           credit: 0,
         });
-      }
+      });
       if (totaux.netAPayer > 0) {
         lignes.push({
           ordre: lignes.length + 1,
@@ -542,7 +599,28 @@ export async function saveDocumentCommercial(params: {
   allDocsForValidation?: DocumentCommercial[];
 }): Promise<DocumentCommercial> {
   const { entrepriseId, actor, type, tiers } = params;
+  const vaAccess = ROLE_PERMISSIONS[actor.role].ventes_achats;
+  if (vaAccess !== 'write' && vaAccess !== 'prepare') {
+    throw new Error(
+      'Action refusée : votre rôle est en lecture seule ou non autorisé sur le module Ventes, Achats & TVA.'
+    );
+  }
+  if (vaAccess === 'prepare' && (isAccountingCommercialType(type) || params.validerImmediatement)) {
+    throw new Error(
+      'Action refusée : seul l’Administrateur ou le Comptable peut valider ou émettre une facture ou un avoir.'
+    );
+  }
   const vente = isVenteType(type);
+
+  if (
+    params.docOrigine &&
+    (params.docOrigine.type === 'DEVIS' || params.docOrigine.type === 'BON_COMMANDE') &&
+    params.docOrigine.statut === 'Converti'
+  ) {
+    throw new Error(
+      `Conversion impossible : le document ${params.docOrigine.numero} a déjà été converti (${params.docOrigine.convertiEnNumero || 'facture existante'}).`
+    );
+  }
 
   // Contrôle strict de cohérence Tiers
   if (vente && tiers.type === 'Fournisseur') {
@@ -580,6 +658,11 @@ export async function saveDocumentCommercial(params: {
   // Vérification si Avoir : ne pas dépasser le TTC de la facture d'origine
   const isAvoir = type === 'AVOIR_VENTE' || type === 'AVOIR_ACHAT';
   if (isAvoir && params.docOrigine) {
+    if (params.docOrigine.statut === 'Annulé par avoir') {
+      throw new Error(
+        `Avoir refusé : la facture ${params.docOrigine.numero} est déjà totalement annulée par avoir.`
+      );
+    }
     const existingAvoirsTotal = (params.allDocsForValidation || [])
       .filter(
         (d) =>
@@ -805,6 +888,9 @@ export async function validateExistingDraftCommercial(params: {
   document: DocumentCommercial;
 }): Promise<void> {
   const { entrepriseId, actor, document: d } = params;
+  if (ROLE_PERMISSIONS[actor.role].ventes_achats !== 'write') {
+    throw new Error('Action refusée : la validation est réservée à l’Administrateur ou au Comptable.');
+  }
   if (d.statut !== 'Brouillon') {
     throw new Error(`Le document ${d.numero} est déjà au statut « ${d.statut} ».`);
   }
@@ -844,6 +930,10 @@ export async function deleteDraftDocumentCommercial(params: {
   document: DocumentCommercial;
 }): Promise<void> {
   const { entrepriseId, actor, document: d } = params;
+  const vaAccess = ROLE_PERMISSIONS[actor.role].ventes_achats;
+  if (vaAccess !== 'write' && vaAccess !== 'prepare') {
+    throw new Error('Action refusée : vous ne disposez pas des droits de suppression sur les brouillons.');
+  }
   if (d.statut !== 'Brouillon' || (d.type !== 'DEVIS' && d.type !== 'BON_COMMANDE')) {
     throw new Error(
       `Suppression interdite (conformité SYSCOHADA) : la pièce ${d.numero} ne peut pas être supprimée. Émettez un Avoir pour annuler ou corriger une facture validée.`
@@ -950,6 +1040,8 @@ export interface DeclarationTvaMensuelleSummary {
   caExonereHT: number;
   caTauxZeroHT: number;
   tvaCollectee: number;
+  tvaCollectee4431: number;
+  tvaCollectee4432: number;
   achatsTaxables18HT: number;
   achatsExoneresOuZeroHT: number;
   tvaDeductible: number;
@@ -958,6 +1050,8 @@ export interface DeclarationTvaMensuelleSummary {
   retenuesSubiesVentes: number;
   retenuesEffectueesAchats: number;
   tvaCollecteeCompta: number;
+  tvaCollectee4431Compta: number;
+  tvaCollectee4432Compta: number;
   tvaDeductibleCompta: number;
   dejaLiquideeCompta: boolean;
   pieceLiquidation?: string;
@@ -977,6 +1071,8 @@ export function computeDeclarationTvaMensuelle(params: {
   let caExonereHT = 0;
   let caTauxZeroHT = 0;
   let tvaCollectee = 0;
+  let tvaCollectee4431 = 0;
+  let tvaCollectee4432 = 0;
   let achatsTaxables18HT = 0;
   let achatsExoneresOuZeroHT = 0;
   let tvaDeductible = 0;
@@ -995,6 +1091,26 @@ export function computeDeclarationTvaMensuelle(params: {
       caTauxZeroHT += sign * (d.totalTauxZero || 0);
       tvaCollectee += sign * d.totalTVA18;
       retenuesSubiesVentes += sign * (d.retenueSourceMontant || 0);
+
+      // Ventiler la TVA collectée entre 443100 (biens) et 443200 (services)
+      if (Array.isArray(d.lignes) && d.lignes.length > 0) {
+        let docSplitSum = 0;
+        for (const l of d.lignes) {
+          if (!l.montantTVA) continue;
+          docSplitSum += l.montantTVA;
+          if (resolveVenteTvaCompte(l.compteImputation) === '443200') {
+            tvaCollectee4432 += sign * l.montantTVA;
+          } else {
+            tvaCollectee4431 += sign * l.montantTVA;
+          }
+        }
+        const residual = (d.totalTVA18 || 0) - docSplitSum;
+        if (residual !== 0) {
+          tvaCollectee4431 += sign * residual;
+        }
+      } else if (d.totalTVA18) {
+        tvaCollectee4431 += sign * d.totalTVA18;
+      }
     } else if (d.type === 'FACTURE_ACHAT' || d.type === 'AVOIR_ACHAT') {
       const sign = d.type === 'AVOIR_ACHAT' ? -1 : 1;
       nbDocsAchat += 1;
@@ -1009,6 +1125,8 @@ export function computeDeclarationTvaMensuelle(params: {
 
   // Rapprochement direct avec le grand-livre des comptes 443x et 445x du mois
   let tvaCollecteeCompta = 0;
+  let tvaCollectee4431Compta = 0;
+  let tvaCollectee4432Compta = 0;
   let tvaDeductibleCompta = 0;
   let pieceLiquidation = '';
 
@@ -1020,7 +1138,13 @@ export function computeDeclarationTvaMensuelle(params: {
     }
     for (const l of ecr.lignes) {
       if (l.compteNumero.startsWith('443')) {
-        tvaCollecteeCompta += l.credit - l.debit;
+        const delta = l.credit - l.debit;
+        tvaCollecteeCompta += delta;
+        if (l.compteNumero.startsWith('4432')) {
+          tvaCollectee4432Compta += delta;
+        } else {
+          tvaCollectee4431Compta += delta;
+        }
       } else if (l.compteNumero.startsWith('445')) {
         tvaDeductibleCompta += l.debit - l.credit;
       }
@@ -1035,6 +1159,8 @@ export function computeDeclarationTvaMensuelle(params: {
     caExonereHT,
     caTauxZeroHT,
     tvaCollectee,
+    tvaCollectee4431,
+    tvaCollectee4432,
     achatsTaxables18HT,
     achatsExoneresOuZeroHT,
     tvaDeductible,
@@ -1043,6 +1169,8 @@ export function computeDeclarationTvaMensuelle(params: {
     retenuesSubiesVentes,
     retenuesEffectueesAchats,
     tvaCollecteeCompta,
+    tvaCollectee4431Compta,
+    tvaCollectee4432Compta,
     tvaDeductibleCompta,
     dejaLiquideeCompta: Boolean(pieceLiquidation),
     pieceLiquidation,
@@ -1051,55 +1179,55 @@ export function computeDeclarationTvaMensuelle(params: {
   };
 }
 
-export async function comptabiliserLiquidationTvaMensuelle(params: {
-  entrepriseId: string;
-  actor: UtilisateurEntreprise;
-  summary: DeclarationTvaMensuelleSummary;
-  dateLiquidation: string;
-}): Promise<{ numeroPiece: string }> {
-  const { entrepriseId, actor, summary, dateLiquidation } = params;
-  if (summary.dejaLiquideeCompta) {
-    throw new Error(
-      `La TVA du mois ${summary.moisLabel} a déjà été liquidée (${summary.pieceLiquidation}). Extournez la pièce existante si nécessaire.`
-    );
-  }
-  if (summary.tvaCollectee <= 0 && summary.tvaDeductible <= 0) {
-    throw new Error(`Aucune TVA collectée ni déductible à liquider pour ${summary.moisLabel}.`);
-  }
-
-  const annee = dateLiquidation.slice(0, 4);
-  const context = await ensureComptaAutoContext(entrepriseId, actor, annee);
-  const exercice = resolveOpenExerciceForDate(context.exercices, dateLiquidation);
-
-  const labelOf = (num: string, fallback: string) => context.comptesMap.get(num)?.intitule || fallback;
+export function buildLiquidationTvaLines(
+  summary: DeclarationTvaMensuelleSummary,
+  labelOf: (num: string, fallback: string) => string = (_num, fallback) => fallback
+): LigneEcriturePartieDouble[] {
   const lignes: LigneEcriturePartieDouble[] = [];
 
-  if (summary.tvaCollectee > 0) {
+  const hasSplit =
+    typeof summary.tvaCollectee4431 === 'number' || typeof summary.tvaCollectee4432 === 'number';
+  const raw4431 = hasSplit ? summary.tvaCollectee4431 || 0 : summary.tvaCollectee || 0;
+  const raw4432 = hasSplit ? summary.tvaCollectee4432 || 0 : 0;
+
+  if (raw4431 !== 0) {
     lignes.push({
       ordre: lignes.length + 1,
       compteNumero: '443100',
-      compteIntitule: labelOf('443100', 'État, TVA facturée sur ventes (18 %)'),
+      compteIntitule: labelOf('443100', 'État, TVA facturée sur ventes de biens (18 %)'),
       tiersId: '',
       tiersNom: 'Administration fiscale',
-      libelle: `Solde TVA collectée — ${summary.moisLabel}`,
-      debit: summary.tvaCollectee,
-      credit: 0,
+      libelle: `Solde TVA collectée biens (4431) — ${summary.moisLabel}`,
+      debit: raw4431 > 0 ? raw4431 : 0,
+      credit: raw4431 < 0 ? Math.abs(raw4431) : 0,
     });
   }
-  if (summary.tvaDeductible > 0) {
+  if (raw4432 !== 0) {
+    lignes.push({
+      ordre: lignes.length + 1,
+      compteNumero: '443200',
+      compteIntitule: labelOf('443200', 'État, TVA facturée sur prestations de services (18 %)'),
+      tiersId: '',
+      tiersNom: 'Administration fiscale',
+      libelle: `Solde TVA collectée services (4432) — ${summary.moisLabel}`,
+      debit: raw4432 > 0 ? raw4432 : 0,
+      credit: raw4432 < 0 ? Math.abs(raw4432) : 0,
+    });
+  }
+  if (summary.tvaDeductible !== 0) {
     lignes.push({
       ordre: lignes.length + 1,
       compteNumero: '445200',
       compteIntitule: labelOf('445200', 'État, TVA récupérable sur achats'),
       tiersId: '',
       tiersNom: 'Administration fiscale',
-      libelle: `Solde TVA déductible — ${summary.moisLabel}`,
-      debit: 0,
-      credit: summary.tvaDeductible,
+      libelle: `Solde TVA déductible (4452) — ${summary.moisLabel}`,
+      debit: summary.tvaDeductible < 0 ? Math.abs(summary.tvaDeductible) : 0,
+      credit: summary.tvaDeductible > 0 ? summary.tvaDeductible : 0,
     });
   }
 
-  const solde = summary.tvaCollectee - summary.tvaDeductible;
+  const solde = (raw4431 + raw4432) - (summary.tvaDeductible || 0);
   if (solde > 0) {
     lignes.push({
       ordre: lignes.length + 1,
@@ -1125,6 +1253,40 @@ export async function comptabiliserLiquidationTvaMensuelle(params: {
   }
 
   assertBalancedDoubleEntry(lignes);
+  return lignes;
+}
+
+export async function comptabiliserLiquidationTvaMensuelle(params: {
+  entrepriseId: string;
+  actor: UtilisateurEntreprise;
+  summary: DeclarationTvaMensuelleSummary;
+  dateLiquidation: string;
+}): Promise<{ numeroPiece: string }> {
+  const { entrepriseId, actor, summary, dateLiquidation } = params;
+  if (ROLE_PERMISSIONS[actor.role].ventes_achats !== 'write') {
+    throw new Error('Action refusée : la liquidation comptable de la TVA est réservée à l’Administrateur ou au Comptable.');
+  }
+  if (summary.dejaLiquideeCompta) {
+    throw new Error(
+      `La TVA du mois ${summary.moisLabel} a déjà été liquidée (${summary.pieceLiquidation}). Extournez la pièce existante si nécessaire.`
+    );
+  }
+  if (
+    summary.tvaCollectee === 0 &&
+    summary.tvaCollectee4431 === 0 &&
+    summary.tvaCollectee4432 === 0 &&
+    summary.tvaDeductible === 0
+  ) {
+    throw new Error(`Aucune TVA collectée ni déductible à liquider pour ${summary.moisLabel}.`);
+  }
+
+  const annee = dateLiquidation.slice(0, 4);
+  const context = await ensureComptaAutoContext(entrepriseId, actor, annee);
+  const exercice = resolveOpenExerciceForDate(context.exercices, dateLiquidation);
+
+  const labelOf = (num: string, fallback: string) => context.comptesMap.get(num)?.intitule || fallback;
+  const lignes = buildLiquidationTvaLines(summary, labelOf);
+
   const batch = writeBatch(db);
   const created = appendAutoEcritureToBatch({
     batch,
@@ -1150,7 +1312,7 @@ export async function comptabiliserLiquidationTvaMensuelle(params: {
     module: 'Ventes, Achats & TVA',
     cibleId: created.id,
     cibleLabel: `Liquidation TVA ${summary.moisLabel} (${created.numeroPiece})`,
-    details: `Collectée : ${formatFCFA(summary.tvaCollectee)} · Déductible : ${formatFCFA(summary.tvaDeductible)} · Nette : ${formatFCFA(summary.tvaNetteAPayer)} · Crédit : ${formatFCFA(summary.creditTvaAReporter)}`,
+    details: `Collectée : ${formatFCFA(summary.tvaCollectee)} (4431 : ${formatFCFA(summary.tvaCollectee4431)}, 4432 : ${formatFCFA(summary.tvaCollectee4432)}) · Déductible (4452) : ${formatFCFA(summary.tvaDeductible)} · Nette : ${formatFCFA(summary.tvaNetteAPayer)} · Crédit : ${formatFCFA(summary.creditTvaAReporter)}`,
   });
 
   try {
@@ -1167,6 +1329,9 @@ export async function migrerFacturesTiersVersModule3(params: {
   actor: UtilisateurEntreprise;
 }): Promise<{ migratedCount: number }> {
   const { entrepriseId, actor } = params;
+  if (ROLE_PERMISSIONS[actor.role].ventes_achats !== 'write') {
+    throw new Error('Action refusée : la migration des factures est réservée à l’Administrateur ou au Comptable.');
+  }
   const [facSnap, docsSnap, tiersSnap] = await Promise.all([
     getDocs(query(collection(db, 'entreprises', entrepriseId, 'factures_tiers'), where('entrepriseId', '==', entrepriseId), limit(500))),
     getDocs(query(collection(db, 'entreprises', entrepriseId, 'documents_commerciaux'), where('entrepriseId', '==', entrepriseId), limit(500))),

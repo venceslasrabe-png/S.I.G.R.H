@@ -9,10 +9,17 @@ export interface MontantValidationResult {
   error?: string;
 }
 
+function sanitizeNumericSpaces(raw: string): string {
+  return raw
+    .trim()
+    .replace(/(?:fcfa|xaf)\s*$/i, '')
+    .replace(/[\s\u00A0\u202F]+/g, '');
+}
+
 /**
  * Valide strictement un montant en FCFA :
  * - entiers uniquement (aucune décimale autorisée)
- * - accepte 10000, 5000, 100000, etc.
+ * - accepte 10000, 10 000, 5000, 100000, etc.
  * - refuse 0 (sauf allowZero), les négatifs et les décimales
  */
 export function validateMontantFCFA(
@@ -38,7 +45,7 @@ export function validateMontantFCFA(
     return { valid: true, value: raw };
   }
 
-  const trimmed = raw.trim().replace(/\s+/g, '');
+  const trimmed = sanitizeNumericSpaces(raw);
   if (!trimmed) {
     return allowZero
       ? { valid: true, value: 0 }
@@ -66,7 +73,7 @@ export function formatMontantInputPreviewFCFA(
     if (!Number.isFinite(raw) || !Number.isInteger(raw) || raw < 0) return null;
     return formatFCFA(raw);
   }
-  const trimmed = raw.trim().replace(/\s+/g, '');
+  const trimmed = sanitizeNumericSpaces(raw);
   if (!trimmed || !/^\d+$/.test(trimmed)) return null;
   const num = Number(trimmed);
   if (!Number.isSafeInteger(num)) return null;

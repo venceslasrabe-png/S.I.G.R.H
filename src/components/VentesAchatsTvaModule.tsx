@@ -1174,7 +1174,7 @@ export function VentesAchatsTvaModule() {
         <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#275195] dark:text-blue-400" />
         <div>
           <span className="font-semibold">Hypothèses fiscales & comptables (à faire valider par votre expert-comptable) :</span>{' '}
-          TVA standard 18 % (Congo), TVA facturée sur <span className="font-mono">443100</span>, TVA récupérable sur{' '}
+          TVA standard 18 % (Congo), TVA facturée sur <span className="font-mono">443100</span> (biens) / <span className="font-mono">443200</span> (services), TVA récupérable sur{' '}
           <span className="font-mono">445200</span>, liquidation mensuelle sur <span className="font-mono">444100</span>, retenues à la source calculées sur base HT en{' '}
           <span className="font-mono">447800</span>. Toute facture validée est immuable (correction par Avoir uniquement).
         </div>
@@ -1462,6 +1462,20 @@ export function VentesAchatsTvaModule() {
                       <td className="px-4 py-3 text-right tabular-nums">{formatFCFA(tvaSummary.caTauxZeroHT)}</td>
                       <td className="px-4 py-3 text-right text-slate-400">0 FCFA</td>
                     </tr>
+                    {(tvaSummary.tvaCollectee4431 !== 0 || tvaSummary.tvaCollectee4432 !== 0) && (
+                      <>
+                        <tr className="text-xs text-slate-600 dark:text-slate-300">
+                          <td className="px-4 py-2 pl-8">↳ Dont TVA collectée sur biens (compte 443100)</td>
+                          <td className="px-4 py-2 text-right text-slate-400">—</td>
+                          <td className="px-4 py-2 text-right tabular-nums">{formatFCFA(tvaSummary.tvaCollectee4431)}</td>
+                        </tr>
+                        <tr className="text-xs text-slate-600 dark:text-slate-300">
+                          <td className="px-4 py-2 pl-8">↳ Dont TVA collectée sur services (compte 443200)</td>
+                          <td className="px-4 py-2 text-right text-slate-400">—</td>
+                          <td className="px-4 py-2 text-right tabular-nums">{formatFCFA(tvaSummary.tvaCollectee4432)}</td>
+                        </tr>
+                      </>
+                    )}
                     <tr className="bg-blue-50/40 dark:bg-blue-950/20 font-semibold">
                       <td className="px-4 py-3">TOTAL TVA COLLECTÉE (4431 / 4432)</td>
                       <td className="px-4 py-3 text-right text-slate-400">—</td>
@@ -1510,7 +1524,12 @@ export function VentesAchatsTvaModule() {
                 <div className="px-4 py-3 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2">
                   <span>
                     Contrôle Grand-Livre ({tvaSummary.moisLabel}) : 443x comptable ={' '}
-                    <span className="font-semibold">{formatFCFA(tvaSummary.tvaCollecteeCompta)}</span> · 445x comptable ={' '}
+                    <span className="font-semibold">{formatFCFA(tvaSummary.tvaCollecteeCompta)}</span>{' '}
+                    <span className="text-slate-500">
+                      (4431 : {formatFCFA(tvaSummary.tvaCollectee4431Compta)} · 4432 :{' '}
+                      {formatFCFA(tvaSummary.tvaCollectee4432Compta)})
+                    </span>{' '}
+                    · 445x comptable ={' '}
                     <span className="font-semibold">{formatFCFA(tvaSummary.tvaDeductibleCompta)}</span>
                   </span>
                   {tvaSummary.tvaCollectee === tvaSummary.tvaCollecteeCompta &&
@@ -1800,7 +1819,7 @@ export function VentesAchatsTvaModule() {
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm disabled:opacity-60"
                   >
                     <option value="DEVIS">Devis client (sans écriture)</option>
-                    {canFullWrite && <option value="FACTURE_VENTE">Facture de vente (411 / 70x / 4431)</option>}
+                    {canFullWrite && <option value="FACTURE_VENTE">Facture de vente (411 / 70x / 4431-4432)</option>}
                     {canFullWrite && <option value="AVOIR_VENTE">Avoir client (annulation partielle/totale)</option>}
                     <option value="BON_COMMANDE">Bon de commande fournisseur (sans écriture)</option>
                     {canFullWrite && <option value="FACTURE_ACHAT">Facture fournisseur (60x / 4452 / 401)</option>}
@@ -2064,6 +2083,18 @@ export function VentesAchatsTvaModule() {
                       <span className="text-slate-500">Total HT :</span>{' '}
                       <span className="font-semibold">{formatFCFA(liveFormTotals.totalHT)}</span>
                     </div>
+                    {liveFormTotals.totalExonere > 0 && (
+                      <div>
+                        <span className="text-slate-500">Exonéré :</span>{' '}
+                        <span className="font-semibold">{formatFCFA(liveFormTotals.totalExonere)}</span>
+                      </div>
+                    )}
+                    {liveFormTotals.totalTauxZero > 0 && (
+                      <div>
+                        <span className="text-slate-500">Taux 0 % :</span>{' '}
+                        <span className="font-semibold">{formatFCFA(liveFormTotals.totalTauxZero)}</span>
+                      </div>
+                    )}
                     <div>
                       <span className="text-slate-500">TVA 18 % :</span>{' '}
                       <span className="font-semibold">{formatFCFA(liveFormTotals.totalTVA18)}</span>
@@ -2295,7 +2326,10 @@ export function VentesAchatsTvaModule() {
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4">
             <h3 className="text-base font-bold">Liquidation mensuelle TVA — {tvaSummary.moisLabel}</h3>
             <p className="text-xs text-slate-600 dark:text-slate-300">
-              Génère une écriture OD équilibrée soldant la TVA collectée (443100 : {formatFCFA(tvaSummary.tvaCollectee)}) et la TVA déductible (445200 : {formatFCFA(tvaSummary.tvaDeductible)}) vers le compte 444100.
+              Génère une écriture OD équilibrée soldant la TVA collectée biens (443100 :{' '}
+              {formatFCFA(tvaSummary.tvaCollectee4431)}), la TVA collectée services (443200 :{' '}
+              {formatFCFA(tvaSummary.tvaCollectee4432)}) et la TVA déductible (445200 :{' '}
+              {formatFCFA(tvaSummary.tvaDeductible)}) vers le compte 444100.
             </p>
             <div>
               <label className="block text-xs font-medium mb-1">Date de l’écriture OD</label>

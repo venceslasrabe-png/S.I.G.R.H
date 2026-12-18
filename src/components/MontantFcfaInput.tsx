@@ -20,6 +20,16 @@ interface MontantFcfaInputProps {
   hidePreviewWhenZero?: boolean;
 }
 
+function normalizePastedMontant(raw: string): string {
+  const withoutUnitAndSpaces = raw
+    .trim()
+    .replace(/(?:fcfa|xaf)\s*$/i, '')
+    .replace(/[\s\u00A0\u202F]+/g, '');
+  // Si la valeur nettoyée ne contient que des chiffres, renvoyer la chaîne entière propre.
+  // Sinon (décimale, signe négatif, lettres), conserver la saisie pour afficher l'erreur explicite.
+  return /^\d+$/.test(withoutUnitAndSpaces) ? withoutUnitAndSpaces : raw;
+}
+
 export function MontantFcfaInput({
   value,
   onChange,
@@ -34,7 +44,6 @@ export function MontantFcfaInput({
   hidePreviewWhenZero = false,
 }: MontantFcfaInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [badInput, setBadInput] = useState(false);
   const [touched, setTouched] = useState(false);
 
   const errMsg = allowZero ? MONTANT_MIN_0_ERROR : MONTANT_MIN_1_ERROR;
@@ -42,20 +51,19 @@ export function MontantFcfaInput({
   const validation = validateMontantFCFA(value, { allowZero });
   const hasVisibleValue = trimmed.length > 0;
   const isInvalidNow =
-    badInput ||
     (hasVisibleValue && !validation.valid) ||
     (touched && required && !hasVisibleValue);
 
-  // Synchronise le message de validité HTML5 natif pour empêcher tout message cryptique
+  // Synchronise le message de validité HTML5 natif sans jamais déclencher de stepMismatch
   useEffect(() => {
     const el = inputRef.current;
     if (!el) return;
-    if (badInput || (hasVisibleValue && !validation.valid) || (required && !hasVisibleValue)) {
+    if ((hasVisibleValue && !validation.valid) || (required && !hasVisibleValue)) {
       el.setCustomValidity(errMsg);
     } else {
       el.setCustomValidity('');
     }
-  }, [badInput, hasVisibleValue, validation.valid, required, errMsg]);
+  }, [hasVisibleValue, validation.valid, required, errMsg]);
 
   const preview = formatMontantInputPreviewFCFA(value);
   const shouldShowPreview =
@@ -69,21 +77,20 @@ export function MontantFcfaInput({
       <input
         ref={inputRef}
         id={id}
-        type="number"
+        type="text"
         inputMode="numeric"
-        min={allowZero ? 0 : 1}
-        step={1}
+        autoComplete="off"
+        spellCheck={false}
         required={required}
         disabled={disabled}
         aria-label={ariaLabel}
+        aria-invalid={isInvalidNow || undefined}
         value={value}
         placeholder={placeholder ?? (allowZero ? '0' : 'Ex. 10000')}
         onChange={(e) => {
-          const isBad = e.currentTarget.validity.badInput;
-          setBadInput(isBad);
-          const next = e.target.value;
+          const next = normalizePastedMontant(e.target.value);
           const res = validateMontantFCFA(next, { allowZero });
-          if (isBad || (next.trim().length > 0 && !res.valid) || (required && !next.trim())) {
+          if ((next.trim().length > 0 && !res.valid) || (required && !next.trim())) {
             e.currentTarget.setCustomValidity(errMsg);
           } else {
             e.currentTarget.setCustomValidity('');
