@@ -1067,7 +1067,7 @@ service cloud.firestore {
             hasRole(entrepriseId, ['admin', 'comptable'])
             || (
               hasRole(entrepriseId, ['caissier'])
-              && incoming().origine == 'CAISSE'
+              && incoming().origine in ['CAISSE', 'PAIEMENT']
               && incoming().estExtourne == false
             )
             || (

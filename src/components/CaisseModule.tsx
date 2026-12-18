@@ -31,6 +31,7 @@ import {
   getDisponibleForMode,
 } from '../lib/tresorerieGuard';
 import { isProductionEnvironment } from '../services/resetTestDataService';
+import { formatReadableError } from '../lib/firebase';
 import { MontantFcfaInput } from './MontantFcfaInput';
 import { ResetTestDataModal } from './ResetTestDataModal';
 import { listComptesComptables } from '../services/comptabiliteService';
@@ -256,7 +257,7 @@ export function CaisseModule() {
       );
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur lors de la sauvegarde.');
+      setError(formatReadableError(err, 'Erreur lors de la sauvegarde.'));
     } finally {
       setSaving(false);
     }

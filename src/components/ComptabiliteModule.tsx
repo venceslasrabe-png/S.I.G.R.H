@@ -33,6 +33,7 @@ import {
   MODELES_SAISIE_SYSCOHADA,
   ModeleSaisieSYSCOHADA,
 } from '../lib/syscohadaPlanComptable';
+import { formatReadableError } from '../lib/firebase';
 import { MontantFcfaInput } from './MontantFcfaInput';
 import { listUserDossiers, switchActiveDossier } from '../services/authService';
 import {
@@ -514,8 +515,14 @@ export function ComptabiliteModule() {
         if (ln.key !== key) return ln;
         const next = { ...ln, ...patch };
         // Si on saisit un débit > 0, vider le crédit sur la même ligne (et inversement)
-        if (patch.debit !== undefined && Number(patch.debit) > 0) next.credit = '';
-        if (patch.credit !== undefined && Number(patch.credit) > 0) next.debit = '';
+        if (patch.debit !== undefined) {
+          const dCheck = validateMontantFCFA(patch.debit, { allowZero: true });
+          if (dCheck.valid && dCheck.value > 0) next.credit = '';
+        }
+        if (patch.credit !== undefined) {
+          const cCheck = validateMontantFCFA(patch.credit, { allowZero: true });
+          if (cCheck.valid && cCheck.value > 0) next.debit = '';
+        }
         return next;
       })
     );
@@ -628,7 +635,7 @@ export function ComptabiliteModule() {
       );
       await loadData();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Erreur lors de la sauvegarde.');
+      setFormError(formatReadableError(err, 'Erreur lors de la sauvegarde.'));
     } finally {
       setSavingEcriture(false);
     }

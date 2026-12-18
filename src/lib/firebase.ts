@@ -88,4 +88,25 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function formatReadableError(error: unknown, fallback = 'Une erreur est survenue.'): string {
+  if (!(error instanceof Error) || !error.message) return fallback;
+  const msg = error.message.trim();
+  if (msg.startsWith('{') && msg.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(msg) as { error?: string; path?: string };
+      const raw = parsed.error || '';
+      if (raw.toLowerCase().includes('insufficient permissions')) {
+        return 'Enregistrement refusé par les règles de sécurité (droits insuffisants, exercice clôturé ou données invalides).';
+      }
+      if (raw.toLowerCase().includes('offline') || raw.toLowerCase().includes('unavailable')) {
+        return 'Connexion à la base indisponible. Vérifiez votre réseau et réessayez.';
+      }
+      if (raw) return raw;
+    } catch {
+      // ignore JSON parse failure
+    }
+  }
+  return msg;
+}
+
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;

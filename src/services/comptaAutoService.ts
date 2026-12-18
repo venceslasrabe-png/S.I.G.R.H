@@ -54,7 +54,7 @@ export function nextNumeroPieceInList(
   const prefix = `${journalCode}-${exerciceCode}-`;
   let maxSeq = 0;
   for (const e of ecritures) {
-    if (e.numeroPiece.startsWith(prefix)) {
+    if ((e.numeroPiece || '').startsWith(prefix)) {
       const tail = Number(e.numeroPiece.slice(prefix.length));
       if (!Number.isNaN(tail) && tail > maxSeq) {
         maxSeq = tail;
@@ -211,7 +211,8 @@ export async function ensureComptaAutoContext(
     });
   }
 
-  if (ops.length > 0) {
+  const canBootstrapCompta = actor.role === 'admin' || actor.role === 'comptable';
+  if (ops.length > 0 && canBootstrapCompta) {
     await commitOpsChunked(ops);
   }
 

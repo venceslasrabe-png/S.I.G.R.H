@@ -864,6 +864,12 @@ export async function saveEcriture(params: {
       )
     : undefined;
 
+  if (!isNew && prevAuto && actor.role === 'caissier') {
+    throw new Error(
+      'Modification refusée : une opération de caisse déjà validée ne peut être modifiée/extournée que par un Comptable ou un Administrateur.'
+    );
+  }
+
   // Contrôle bloquant côté logique métier (création ET modification) : refus si découvert
   assertSufficientTreasuryForCaisseSave({
     ecrituresCaisse: ecrituresAll,

@@ -20,7 +20,10 @@ import {
   SYSCOHADA_DEFAULT_COMPTES,
   validateCompteNumero,
 } from '../lib/syscohadaPlanComptable';
-import { assertSufficientTreasuryForDoubleEntry } from '../lib/tresorerieGuard';
+import {
+  assertSufficientTreasuryForDoubleEntry,
+  computeTreasuryDeltaByAccount,
+} from '../lib/tresorerieGuard';
 import {
   CompteComptable,
   EcriturePartieDouble,
@@ -659,7 +662,7 @@ export function generateNextNumeroPiece(
   const prefix = `${journalCode}-${exerciceCode}-`;
   let maxSeq = 0;
   for (const e of existingEcritures) {
-    if (e.numeroPiece.startsWith(prefix)) {
+    if ((e.numeroPiece || '').startsWith(prefix)) {
       const tail = Number(e.numeroPiece.slice(prefix.length));
       if (!Number.isNaN(tail) && tail > maxSeq) {
         maxSeq = tail;
@@ -758,7 +761,7 @@ export async function saveEcriturePartieDouble(params: {
   const today = getTodayISO();
   const valider = params.statutTarget === 'Validée';
 
-  if (valider) {
+  if (valider && computeTreasuryDeltaByAccount(lignes).size > 0) {
     const freshSnap = await getDocs(
       query(
         collection(db, 'entreprises', entrepriseId, 'ecritures_comptables'),
@@ -784,14 +787,14 @@ export async function saveEcriturePartieDouble(params: {
     numeroPiece,
     dateEcriture: params.dateEcriture,
     mois: params.dateEcriture.slice(0, 7),
-    libelle,
-    referenceExterne: (params.referenceExterne || '').trim(),
+    libelle: libelle.slice(0, 250),
+    referenceExterne: (params.referenceExterne || '').trim().slice(0, 80),
     lignes,
     totalDebit,
     totalCredit,
     statut: params.statutTarget,
     origine: params.origine || existingDoc?.origine || 'MANUELLE',
-    sourceRefId: params.sourceRefId || existingDoc?.sourceRefId || '',
+    sourceRefId: (params.sourceRefId || existingDoc?.sourceRefId || '').slice(0, 128),
     estExtourne: false,
     ecritureOrigineId: '',
     ecritureOriginePiece: '',
