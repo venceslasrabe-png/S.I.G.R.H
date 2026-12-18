@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   Download,
   Edit2,
   FileText,
   Plus,
   Receipt,
+  RotateCcw,
   Search,
   Trash2,
   X,
@@ -19,10 +21,18 @@ import {
 import {
   CAISSE_CATEGORIE_COMPTES,
   resolveTresorerieMapping,
+  resolveTvaFromTTC,
 } from '../lib/syscohadaPlanComptable';
 import { assertEcritureTiersCoherence } from '../lib/syscohadaUtils';
 import { validateMontantFCFA } from '../lib/fcfa';
+import {
+  computeSoldesTresorerieFromCaisse,
+  formatInsufficientBalanceError,
+  getDisponibleForMode,
+} from '../lib/tresorerieGuard';
+import { isProductionEnvironment } from '../services/resetTestDataService';
 import { MontantFcfaInput } from './MontantFcfaInput';
+import { ResetTestDataModal } from './ResetTestDataModal';
 import { listComptesComptables } from '../services/comptabiliteService';
 import {
   comptabiliserPaieDuMois,
@@ -78,12 +88,16 @@ export function CaisseModule() {
   const [eCompteContrepartie, setECompteContrepartie] = useState(
     CAISSE_CATEGORIE_COMPTES[CATEGORIES_ENTREES[0]]?.numero || '701100'
   );
+  const [eTauxTva, setETauxTva] = useState<number>(0);
   const [saving, setSaving] = useState(false);
 
   const [confirmDelete, setConfirmDelete] = useState<EcritureComptable | null>(null);
   const [comptabilising, setComptabilising] = useState(false);
+  const [showResetModal, setShowResetModal] = useState(false);
 
   const role = session?.utilisateur.role;
+  const isAdmin = role === 'admin';
+  const isProd = isProductionEnvironment();
   const access = role ? ROLE_PERMISSIONS[role].caisse : 'none';
   const canWrite = access === 'write';
 
@@ -111,22 +125,17 @@ export function CaisseModule() {
     void loadData();
   }, [loadData]);
 
-  // Trésorerie globale (toutes périodes) + par mode
-  const tresorerie = useMemo(() => {
-    let soldeGlobal = 0;
-    const parMode: Record<ModePaiement, number> = {
-      Espèces: 0,
-      'Mobile Money': 0,
-      Virement: 0,
-      Chèque: 0,
-    };
-    for (const e of ecritures) {
-      const signed = e.type === 'Entrée' ? e.montant : -e.montant;
-      soldeGlobal += signed;
-      parMode[e.modePaiement] = (parMode[e.modePaiement] || 0) + signed;
-    }
-    return { soldeGlobal, parMode };
-  }, [ecritures]);
+  // Trésorerie globale (toutes périodes) + par mode + détection soldes négatifs
+  const tresorerie = useMemo(
+    () => computeSoldesTresorerieFromCaisse(ecritures),
+    [ecritures]
+  );
+
+  // Disponible calculé en direct dans le formulaire (exclut la pièce en cours de modification)
+  const formDisponibleInfo = useMemo(
+    () => getDisponibleForMode(ecritures, eMode, eId),
+    [ecritures, eMode, eId]
+  );
 
   const filtered = useMemo(() => {
     return ecritures.filter((e) => {
@@ -183,6 +192,7 @@ export function CaisseModule() {
     setEMontantStr('');
     setETiersId('');
     setECompteContrepartie(CAISSE_CATEGORIE_COMPTES[CATEGORIES_ENTREES[0]]?.numero || '701100');
+    setETauxTva(0);
     setShowForm(true);
   };
 
@@ -200,6 +210,7 @@ export function CaisseModule() {
     setECompteContrepartie(
       e.compteContrepartie || CAISSE_CATEGORIE_COMPTES[e.categorie]?.numero || '658000'
     );
+    setETauxTva(0);
     setShowForm(true);
   };
 
@@ -237,6 +248,7 @@ export function CaisseModule() {
         tiersNom: selectedTiers?.nom || '',
         tiersObj: selectedTiers,
         compteContrepartie: selectedTiers ? undefined : eCompteContrepartie,
+        tauxTva: selectedTiers ? 0 : eTauxTva,
       });
       setShowForm(false);
       setInfoMsg(
@@ -274,6 +286,8 @@ export function CaisseModule() {
 
   const handleDelete = async () => {
     if (!canWrite || !confirmDelete) return;
+    setError(null);
+    setInfoMsg(null);
     try {
       await deleteEcriture({
         entrepriseId: session.entreprise.id,
@@ -283,6 +297,7 @@ export function CaisseModule() {
       setConfirmDelete(null);
       await loadData();
     } catch (err) {
+      setConfirmDelete(null);
       setError(err instanceof Error ? err.message : 'Suppression impossible.');
     }
   };
@@ -319,6 +334,22 @@ export function CaisseModule() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {isAdmin && (
+            <button
+              type="button"
+              disabled={isProd}
+              title={
+                isProd
+                  ? 'Désactivé en production'
+                  : 'Réinitialiser les données de test (trésorerie, écritures, factures, tiers)'
+              }
+              onClick={() => setShowResetModal(true)}
+              className="min-h-[44px] px-3 py-2 rounded-lg border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 bg-white dark:bg-slate-900 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Réinitialiser les données de test</span>
+            </button>
+          )}
           {canWrite && (
             <>
               <button
@@ -343,10 +374,42 @@ export function CaisseModule() {
         </div>
       </div>
 
+      {/* Alerte visuelle si au moins un solde de trésorerie existant est négatif */}
+      {(tresorerie.soldeGlobal < 0 || tresorerie.negativeModes.length > 0 || tresorerie.negativeComptes.length > 0) && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 text-sm text-red-800 dark:text-red-200 flex items-start gap-3"
+        >
+          <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-semibold">
+              Alerte trésorerie négative détectée sur des données existantes
+            </p>
+            <p className="text-xs leading-relaxed">
+              {tresorerie.negativeModes.length > 0
+                ? `Solde(s) négatif(s) : ${tresorerie.negativeModes
+                    .map((n) => `${n.mode} (${formatFCFA(n.solde)})`)
+                    .join(' · ')}. `
+                : `Trésorerie globale : ${formatFCFA(tresorerie.soldeGlobal)}. `}
+              Toute nouvelle sortie dépassant le solde disponible est désormais bloquée.
+              {isAdmin && !isProd
+                ? ' Les corrections sur écritures validées passent par extourne, ou utilisez « Réinitialiser les données de test » pour repartir d’une base propre.'
+                : ' Les corrections sur écritures validées passent obligatoirement par extourne.'}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Trésorerie globale & ventilation */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-          <p className="text-xs font-medium text-slate-500">Trésorerie totale</p>
+        <div
+          className={`rounded-xl p-4 border ${
+            tresorerie.soldeGlobal < 0
+              ? 'border-red-300 bg-red-50/70 dark:border-red-800 dark:bg-red-950/30'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+          }`}
+        >
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Trésorerie totale</p>
           <p
             className={`text-xl font-bold font-mono tabular-nums mt-1 ${
               tresorerie.soldeGlobal >= 0
@@ -356,15 +419,42 @@ export function CaisseModule() {
           >
             {formatFCFA(tresorerie.soldeGlobal)}
           </p>
-        </div>
-        {MODES.map((m) => (
-          <div key={m} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-            <p className={`text-xs font-semibold ${MODE_PAIEMENT_COLOR[m]}`}>{m}</p>
-            <p className="text-lg font-bold font-mono tabular-nums mt-1">
-              {formatFCFA(tresorerie.parMode[m])}
+          {tresorerie.soldeGlobal < 0 && (
+            <p className="text-[11px] font-semibold text-red-600 dark:text-red-400 mt-1">
+              Solde négatif
             </p>
-          </div>
-        ))}
+          )}
+        </div>
+        {MODES.map((m) => {
+          const val = tresorerie.parMode[m];
+          const isNeg = val < 0;
+          return (
+            <div
+              key={m}
+              className={`rounded-xl p-4 border ${
+                isNeg
+                  ? 'border-red-300 bg-red-50/70 dark:border-red-800 dark:bg-red-950/30'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+              }`}
+            >
+              <p className={`text-xs font-semibold ${isNeg ? 'text-red-700 dark:text-red-300' : MODE_PAIEMENT_COLOR[m]}`}>
+                {m}
+              </p>
+              <p
+                className={`text-lg font-bold font-mono tabular-nums mt-1 ${
+                  isNeg ? 'text-red-600 dark:text-red-400' : ''
+                }`}
+              >
+                {formatFCFA(val)}
+              </p>
+              {isNeg && (
+                <p className="text-[11px] font-semibold text-red-600 dark:text-red-400 mt-1">
+                  Solde négatif
+                </p>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {error && (
@@ -807,6 +897,23 @@ export function CaisseModule() {
                     placeholder="Ex. 10000"
                     className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                   />
+                  {eType === 'Sortie' && (() => {
+                    const parsed = validateMontantFCFA(eMontantStr);
+                    const over = parsed.valid && parsed.value > formDisponibleInfo.disponible;
+                    return (
+                      <p
+                        className={`text-[11px] font-medium ${
+                          over || formDisponibleInfo.disponible <= 0
+                            ? 'text-red-600 dark:text-red-400'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {over
+                          ? formatInsufficientBalanceError(formDisponibleInfo.disponible)
+                          : `Disponible (${formDisponibleInfo.compteNumero}) : ${formatFCFA(formDisponibleInfo.disponible)}`}
+                      </p>
+                    );
+                  })()}
                 </div>
               </div>
               <div className="space-y-1">
@@ -863,25 +970,59 @@ export function CaisseModule() {
                       </span>
                     </div>
                     {!sel ? (
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                          Compte de contrepartie SYSCOHADA
-                        </label>
-                        <select
-                          value={eCompteContrepartie}
-                          onChange={(e) => setECompteContrepartie(e.target.value)}
-                          className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                        >
-                          {accountOptions.map((c) => (
-                            <option key={c.numero} value={c.numero}>
-                              {c.numero} — {c.intitule}
-                            </option>
-                          ))}
-                        </select>
+                      <div className="space-y-2">
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                            Compte de contrepartie SYSCOHADA
+                          </label>
+                          <select
+                            value={eCompteContrepartie}
+                            onChange={(e) => setECompteContrepartie(e.target.value)}
+                            className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                          >
+                            {accountOptions.map((c) => (
+                              <option key={c.numero} value={c.numero}>
+                                {c.numero} — {c.intitule}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        {(eCompteContrepartie.startsWith('70') ||
+                          eCompteContrepartie.startsWith('60') ||
+                          eCompteContrepartie.startsWith('61') ||
+                          eCompteContrepartie.startsWith('62')) && (() => {
+                          const parsed = validateMontantFCFA(eMontantStr);
+                          const breakdown = parsed.valid && eTauxTva > 0 ? resolveTvaFromTTC(parsed.value, eTauxTva) : null;
+                          const compteTva = eCompteContrepartie.startsWith('70')
+                            ? eCompteContrepartie.startsWith('706') || eCompteContrepartie.startsWith('758')
+                              ? '443200'
+                              : '443100'
+                            : '445200';
+                          return (
+                            <div className="space-y-1.5 pt-1 border-t border-slate-200 dark:border-slate-800">
+                              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                Régime TVA (vente / achat direct sans tiers)
+                              </label>
+                              <select
+                                value={eTauxTva}
+                                onChange={(e) => setETauxTva(Number(e.target.value) || 0)}
+                                className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                              >
+                                <option value={0}>0 % — Exonéré / Non soumis à la TVA</option>
+                                <option value={18}>18 % — TVA incluse dans le montant TTC ({compteTva})</option>
+                              </select>
+                              {breakdown && (
+                                <p className="text-[11px] font-mono tabular-nums text-[#1f4e93] dark:text-blue-300">
+                                  Ventilation auto : HT {formatFCFA(breakdown.montantHT)} · TVA {compteTva} {formatFCFA(breakdown.montantTVA)} · TTC {formatFCFA(parsed.value)}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     ) : (
                       <p className="text-[11px] text-slate-500">
-                        Contrepartie tiers automatique :{' '}
+                        Contrepartie tiers automatique (aucun double chiffre d’affaires) :{' '}
                         <span className="font-mono font-semibold">
                           {eType === 'Entrée' ? sel.compteClient || '411000' : sel.compteFournisseur || '401000'}
                         </span>
@@ -947,6 +1088,21 @@ export function CaisseModule() {
             </div>
           </div>
         </div>
+      )}
+      {showResetModal && isAdmin && (
+        <ResetTestDataModal
+          entrepriseId={session.entreprise.id}
+          entrepriseNom={session.entreprise.nom}
+          actor={session.utilisateur}
+          onClose={() => setShowResetModal(false)}
+          onResetDone={async (report) => {
+            setError(null);
+            setInfoMsg(
+              `Données de test réinitialisées (${report.ecrituresSupprimees} écriture(s) caisse, ${report.ecrituresComptaSupprimees} écriture(s) partie double, ${report.facturesTiersSupprimees} facture(s), ${report.tiersSupprimes} tiers). Trésorerie à 0 FCFA.`
+            );
+            await loadData();
+          }}
+        />
       )}
     </div>
   );

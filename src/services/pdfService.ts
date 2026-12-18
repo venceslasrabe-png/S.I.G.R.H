@@ -113,7 +113,7 @@ function drawBulletinPage(doc: jsPDF, entreprise: Entreprise, b: BulletinPaie): 
   doc.text(`Poste / Service : ${b.poste} (${b.departement})`, 14, startY + 20);
 
   doc.text(`N° CNSS : ${b.numeroCnss || 'Non renseigné'}`, 125, startY + 10);
-  doc.text(`Mode de paiement : ${b.modePaiement}`, 125, startY + 15);
+  doc.text(`Parts fiscales : ${b.nombreParts || b.itsDetail?.nombreParts || 1} · Mode : ${b.modePaiement}`, 125, startY + 15);
   doc.text(`Édité le : ${formatDateFR(new Date())}`, 125, startY + 20);
 
   const bodyRows: (string | number)[][] = [
@@ -126,7 +126,7 @@ function drawBulletinPage(doc: jsPDF, entreprise: Entreprise, b: BulletinPaie): 
     ['Retenue pour absences', `${b.joursAbsence} j`, '—', formatFCFA(b.retenueAbsences)],
     ['SALAIRE BRUT IMPOSABLE / CNSS', '—', formatFCFA(b.salaireBrut), '—'],
     [`Cotisation CNSS salarié (${entreprise.parametres.cnssSalariePct} %)`, formatFCFA(b.baseCnss), '—', formatFCFA(b.cnssSalarie)],
-    ['Impôt sur le Revenu (IRPP progressif)', formatFCFA(b.baseImposableIrpp), '—', formatFCFA(b.irpp)],
+    ['Impôt sur Traitements & Salaires (ITS mensuel)', formatFCFA(b.baseImposableIrpp), '—', formatFCFA(b.irpp)],
     ['Autres retenues / avances', '—', '—', formatFCFA(b.autresRetenues)],
   ];
 
@@ -136,7 +136,7 @@ function drawBulletinPage(doc: jsPDF, entreprise: Entreprise, b: BulletinPaie): 
     body: bodyRows,
     theme: 'grid',
     headStyles: { fillColor: [39, 81, 149], textColor: 255, fontSize: 9 },
-    styles: { fontSize: 8.5, cellPadding: 2.5 },
+    styles: { fontSize: 8.5, cellPadding: 2.3 },
     columnStyles: {
       1: { halign: 'right' },
       2: { halign: 'right' },
@@ -144,33 +144,66 @@ function drawBulletinPage(doc: jsPDF, entreprise: Entreprise, b: BulletinPaie): 
     },
   });
 
-  const finalY = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 180) + 8;
+  let finalY = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 150) + 6;
+
+  if (b.itsDetail) {
+    const d = b.itsDetail;
+    const trancheRows = d.impotParTranche.map((t) => [
+      `${formatFCFA(t.min)} – ${t.max >= 999999999 ? '∞' : formatFCFA(t.max)}`,
+      t.forfait > 0 ? `Forfait ${formatFCFA(t.forfait)}` : `${t.taux} %`,
+      formatFCFA(t.baseImposee),
+      formatFCFA(t.impot),
+    ]);
+    autoTable(doc, {
+      startY: finalY,
+      head: [[
+        `Détail ITS (${d.nombreParts} part${d.nombreParts > 1 ? 's' : ''}) — Brut taxable ${formatFCFA(d.brutTaxable)} · Abattement ${d.abattementItsPct} % (${formatFCFA(d.abattementIts)})`,
+        'Barème',
+        'Base tranche',
+        'Impôt',
+      ]],
+      body: [
+        ...trancheRows,
+        [
+          `Base annuelle : ${formatFCFA(d.baseAnnuelle)} · Quotient familial : ${formatFCFA(d.quotientFamilial)}`,
+          'Total annuel',
+          formatFCFA(d.impotAnnuel),
+          `Mensuel : ${formatFCFA(d.impotMensuel)}`,
+        ],
+      ],
+      theme: 'grid',
+      headStyles: { fillColor: [71, 85, 105], textColor: 255, fontSize: 7.5 },
+      styles: { fontSize: 7.3, cellPadding: 1.8 },
+      columnStyles: { 2: { halign: 'right' }, 3: { halign: 'right' } },
+    });
+    finalY = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? finalY + 25) + 6;
+  }
 
   doc.setDrawColor(4, 120, 87);
   doc.setFillColor(236, 253, 245);
-  doc.rect(14, finalY, 182, 24, 'FD');
+  doc.rect(14, finalY, 182, 22, 'FD');
 
   doc.setTextColor(6, 78, 59);
   doc.setFontSize(11);
   doc.setFont('helvetica', 'bold');
-  doc.text(`NET À PAYER : ${formatFCFA(b.netAPayer)}`, 18, finalY + 9);
+  doc.text(`NET À PAYER : ${formatFCFA(b.netAPayer)}`, 18, finalY + 8.5);
 
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.3);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(51, 65, 85);
   doc.text(
     `Charges patronales CNSS (${entreprise.parametres.cnssEmployeurPct} %) : ${formatFCFA(b.cnssEmployeur)}  ·  Coût total employeur : ${formatFCFA(b.coutEmployeur)}`,
     18,
-    finalY + 17
+    finalY + 16
   );
 
-  doc.setFontSize(8);
+  doc.setFontSize(7.8);
   doc.setTextColor(180, 83, 9);
-  doc.text('Mention obligatoire : Calcul indicatif selon barème paramétré — À faire valider par votre comptable.', 14, finalY + 33);
+  doc.text('Mention : Calcul ITS selon barème paramétré — À faire valider par votre expert-comptable.', 14, finalY + 29);
 
   doc.setTextColor(100, 116, 139);
-  doc.text('Signature Employeur', 20, finalY + 48);
-  doc.text('Signature Salarié', 150, finalY + 48);
+  doc.text('Signature Employeur', 20, finalY + 42);
+  doc.text('Signature Salarié', 150, finalY + 42);
 }
 
 export function generateBulletinPdf(entreprise: Entreprise, bulletin: BulletinPaie): void {

@@ -17,11 +17,12 @@ import { BRAND_COLORS } from '../lib/colorCodes';
 import { validateMontantFCFA } from '../lib/fcfa';
 import { MontantFcfaInput } from './MontantFcfaInput';
 import {
-  comptabiliserPaieDuMois,
   deleteBulletinPaie,
   generateOrUpdateMonthPaies,
   listPaies,
+  payerPaieDuMois,
   updateBulletinVariables,
+  validerPaieDuMois,
 } from '../services/financeService';
 import {
   exportToCsv,
@@ -38,6 +39,8 @@ import {
   formatFCFA,
   getCurrentMonthISO,
   getMonthLabelFR,
+  isLegacyMonthlyItsBareme,
+  ModePaiement,
   ROLE_PERMISSIONS,
 } from '../types';
 
@@ -46,7 +49,11 @@ export function PaieModule() {
   const [bulletins, setBulletins] = useState<BulletinPaie[]>([]);
   const [loading, setLoading] = useState(true);
   const [preparing, setPreparing] = useState(false);
-  const [comptabilising, setComptabilising] = useState(false);
+  const [validating, setValidating] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [showPayModal, setShowPayModal] = useState(false);
+  const [payMode, setPayMode] = useState<ModePaiement>('Virement');
+  const [payCharges, setPayCharges] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
@@ -115,16 +122,32 @@ export function PaieModule() {
     const totalCout = monthBulletins.reduce((s, b) => s + b.coutEmployeur, 0);
     const totalCnss = monthBulletins.reduce((s, b) => s + b.cnssSalarie + b.cnssEmployeur, 0);
     const totalIrpp = monthBulletins.reduce((s, b) => s + b.irpp, 0);
-    const nbComptabilises = allMonthBulletins.filter((b) => b.comptabilise).length;
-    const toutComptabilise = allMonthBulletins.length > 0 && nbComptabilises === allMonthBulletins.length;
+    const nbValides = allMonthBulletins.filter((b) => b.comptabilise).length;
+    const nbPayes = allMonthBulletins.filter((b) => b.paye).length;
+    const nbAValider = allMonthBulletins.filter((b) => !b.comptabilise).length;
+    const nbAPayer = allMonthBulletins.filter((b) => b.comptabilise && !b.paye).length;
+    const toutValide = allMonthBulletins.length > 0 && nbAValider === 0;
+    const toutPaye = allMonthBulletins.length > 0 && nbPayes === allMonthBulletins.length;
+    const totalAPayerNet = allMonthBulletins
+      .filter((b) => b.comptabilise && !b.paye)
+      .reduce((s, b) => s + b.netAPayer, 0);
+    const totalAPayerCharges = allMonthBulletins
+      .filter((b) => b.comptabilise && !b.paye)
+      .reduce((s, b) => s + b.cnssSalarie + b.cnssEmployeur + b.irpp, 0);
     return {
       totalBrut,
       totalNet,
       totalCout,
       totalCnss,
       totalIrpp,
-      nbComptabilises,
-      toutComptabilise,
+      nbComptabilises: nbValides,
+      nbPayes,
+      nbAValider,
+      nbAPayer,
+      toutComptabilise: toutValide,
+      toutPaye,
+      totalAPayerNet,
+      totalAPayerCharges,
     };
   }, [monthBulletins, allMonthBulletins]);
 
@@ -143,6 +166,7 @@ export function PaieModule() {
       heuresSupMontant: hsM.valid ? hsM.value : 0,
       retenueAbsences: rAbs.valid ? rAbs.value : 0,
       autresRetenues: aRet.valid ? aRet.value : 0,
+      nombreParts: editingBulletin.nombreParts || 1,
       parametres: session.entreprise.parametres,
     });
   }, [
@@ -197,25 +221,51 @@ export function PaieModule() {
     }
   };
 
-  const handleComptabiliser = async () => {
+  const handleValiderPaie = async () => {
     if (!canComptabilise || !mois) return;
-    setComptabilising(true);
+    setValidating(true);
     setError(null);
     setInfoMsg(null);
     try {
-      const res = await comptabiliserPaieDuMois({
+      const res = await validerPaieDuMois({
         entrepriseId: session.entreprise.id,
         actor: session.utilisateur,
         mois,
       });
       setInfoMsg(
-        `Paie de ${getMonthLabelFR(mois)} comptabilisée en caisse et partie double (pièce ${res.numeroPiecePaie} · ${res.count} bulletins · Nets : ${formatFCFA(res.totalNet)} · Charges CNSS/IRPP : ${formatFCFA(res.totalCharges)}).`
+        `Étape 1 réussie — Paie de ${getMonthLabelFR(mois)} validée (pièce ${res.numeroPiecePaie} · 661/664 D / 421, 431, 447 C · ${res.count} bulletins · Nets dus : ${formatFCFA(res.totalNet)} · Charges : ${formatFCFA(res.totalCharges)}). Vous pouvez maintenant enregistrer le paiement.`
       );
       await loadPaies();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur lors de la comptabilisation.');
+      setError(err instanceof Error ? err.message : 'Erreur lors de la validation de la paie.');
     } finally {
-      setComptabilising(false);
+      setValidating(false);
+    }
+  };
+
+  const handlePayerPaie = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canComptabilise || !mois) return;
+    setPaying(true);
+    setError(null);
+    setInfoMsg(null);
+    try {
+      const res = await payerPaieDuMois({
+        entrepriseId: session.entreprise.id,
+        actor: session.utilisateur,
+        mois,
+        modePaiement: payMode,
+        inclureChargesSociales: payCharges,
+      });
+      setShowPayModal(false);
+      setInfoMsg(
+        `Étape 2 réussie — Paie de ${getMonthLabelFR(mois)} payée via ${payMode} (pièce ${res.numeroPiecePaiement} · 421 D / ${payMode === 'Virement' || payMode === 'Chèque' ? '521' : payMode === 'Mobile Money' ? '585' : '571'} C · Nets : ${formatFCFA(res.totalNet)}${res.totalChargesPayees > 0 ? ` · Charges : ${formatFCFA(res.totalChargesPayees)}` : ''}).`
+      );
+      await loadPaies();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur lors du paiement de la paie.');
+    } finally {
+      setPaying(false);
     }
   };
 
@@ -358,28 +408,59 @@ export function PaieModule() {
             </button>
           )}
           {canComptabilise && (
-            <button
-              type="button"
-              disabled={
-                comptabilising ||
-                allMonthBulletins.length === 0 ||
-                stats.toutComptabilise
-              }
-              onClick={() => void handleComptabiliser()}
-              className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium inline-flex items-center gap-2 disabled:opacity-50 ${BRAND_COLORS.secondaryOutlineBtn}`}
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>
-                {stats.toutComptabilise
-                  ? 'Mois déjà comptabilisé'
-                  : comptabilising
-                    ? 'Comptabilisation...'
-                    : 'Comptabiliser en caisse'}
-              </span>
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={validating || allMonthBulletins.length === 0 || stats.nbAValider === 0}
+                onClick={() => void handleValiderPaie()}
+                className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium inline-flex items-center gap-2 disabled:opacity-50 ${BRAND_COLORS.secondaryOutlineBtn}`}
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>
+                  {stats.toutComptabilise
+                    ? '1. Validée (661/664)'
+                    : validating
+                      ? 'Validation...'
+                      : '1. Valider la paie (661/664)'}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={paying || stats.nbAPayer === 0}
+                onClick={() => {
+                  setError(null);
+                  setShowPayModal(true);
+                }}
+                className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium inline-flex items-center gap-2 disabled:opacity-50 ${
+                  stats.nbAPayer > 0 ? BRAND_COLORS.primaryBtn : BRAND_COLORS.secondaryOutlineBtn
+                }`}
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>
+                  {stats.toutPaye
+                    ? '2. Payée (421)'
+                    : '2. Payer la paie (421)'}
+                </span>
+              </button>
+            </>
           )}
         </div>
       </div>
+
+      {/* Alerte si l'ancien barème mensuel ITS (16 592) est encore enregistré */}
+      {isLegacyMonthlyItsBareme(parametres) && (
+        <div role="alert" className="p-4 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 text-xs text-red-900 dark:text-red-200 flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+          <div>
+            <p className="font-semibold">
+              Ancien barème mensuel ITS détecté (sans annualisation ×12 ni quotient familial)
+            </p>
+            <p className="mt-0.5 text-red-800 dark:text-red-300">
+              Rendez-vous dans <strong>Paramètres</strong> et cliquez sur « Appliquer le barème officiel ITS Congo (annuel par part) » pour activer la formule légale (brut 567 600 / 1 part ≈ 63 250 FCFA/mois et CNSS patronale 16,5 %).
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Mention légale / validation comptable + paramètres appliqués */}
       <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -391,8 +472,9 @@ export function PaieModule() {
             </p>
             <p className="text-amber-800 dark:text-amber-300 mt-0.5">
               CNSS salarié : {parametres.cnssSalariePct} % · CNSS employeur : {parametres.cnssEmployeurPct} % ·
-              Plafond : {formatFCFA(parametres.plafondCnss)} · Abattement IRPP : {parametres.abattementIrppPct} % ·
-              {parametres.baremeIrpp.length} tranches IRPP.
+              Plafond : {formatFCFA(parametres.plafondCnss)} · Abattement ITS : {parametres.abattementIrppPct} % ·
+              Mode ITS : {parametres.modeCalculIts === 'mensuel' ? 'Mensuel (historique)' : 'Annuel par part (Congo)'} ·
+              {parametres.baremeIrpp.length} tranches.
             </p>
           </div>
         </div>
@@ -404,7 +486,7 @@ export function PaieModule() {
           <p className="text-xs font-medium text-slate-500">Bulletins du mois</p>
           <p className="text-2xl font-bold font-mono tabular-nums mt-1">{allMonthBulletins.length}</p>
           <p className="text-xs text-slate-500 mt-1">
-            {stats.nbComptabilises} comptabilisé(s) · {allMonthBulletins.length - stats.nbComptabilises} en attente
+            {stats.nbPayes} payé(s) · {stats.nbAPayer} validé(s) · {stats.nbAValider} préparé(s)
           </p>
         </div>
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
@@ -523,12 +605,14 @@ export function PaieModule() {
                     </div>
                     <span
                       className={`text-xs font-medium shrink-0 ${
-                        b.comptabilise
+                        b.paye
                           ? 'text-emerald-700 dark:text-emerald-400'
-                          : 'text-amber-700 dark:text-amber-400'
+                          : b.comptabilise
+                            ? 'text-sky-700 dark:text-sky-400'
+                            : 'text-amber-700 dark:text-amber-400'
                       }`}
                     >
-                      {b.comptabilise ? 'Comptabilisé' : 'Préparé'}
+                      {b.paye ? 'Payé' : b.comptabilise ? 'Validé (à payer)' : 'Préparé'}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-xs">
@@ -634,9 +718,13 @@ export function PaieModule() {
                         </div>
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap text-xs">
-                        {b.comptabilise ? (
+                        {b.paye ? (
                           <span className="text-emerald-700 dark:text-emerald-400 font-medium">
-                            Comptabilisé ({formatDateFR(b.dateComptabilisation)})
+                            Payé ({formatDateFR(b.datePaiement || b.dateComptabilisation)})
+                          </span>
+                        ) : b.comptabilise ? (
+                          <span className="text-sky-700 dark:text-sky-400 font-medium">
+                            Validé (à payer)
                           </span>
                         ) : (
                           <span className="text-amber-700 dark:text-amber-400 font-medium">
@@ -757,9 +845,49 @@ export function PaieModule() {
                 <span className="font-mono tabular-nums">-{formatFCFA(selectedBulletin.cnssSalarie)}</span>
               </div>
               <div className="py-2 flex justify-between text-red-600 dark:text-red-400">
-                <span>IRPP progressif (base {formatFCFA(selectedBulletin.baseImposableIrpp)})</span>
+                <span>ITS (Impôt sur salaires) — {selectedBulletin.nombreParts || 1} part(s)</span>
                 <span className="font-mono tabular-nums">-{formatFCFA(selectedBulletin.irpp)}</span>
               </div>
+              {selectedBulletin.itsDetail && (
+                <div className="py-3 px-3 my-1 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-2">
+                  <p className="font-semibold text-slate-700 dark:text-slate-200">
+                    Détail du calcul ITS (formule paramétrée — barème Congo annuel par part)
+                  </p>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-slate-600 dark:text-slate-300">
+                    <span>Brut taxable (Brut − CNSS 4 %)</span>
+                    <span className="text-right font-mono tabular-nums">{formatFCFA(selectedBulletin.itsDetail.brutTaxable)}</span>
+                    <span>Abattement forfaitaire ({selectedBulletin.itsDetail.abattementItsPct} %)</span>
+                    <span className="text-right font-mono tabular-nums">-{formatFCFA(selectedBulletin.itsDetail.abattementIts)}</span>
+                    <span>Base mensuelle nette</span>
+                    <span className="text-right font-mono tabular-nums">{formatFCFA(selectedBulletin.itsDetail.baseMensuelle)}</span>
+                    <span>Base annuelle (×12)</span>
+                    <span className="text-right font-mono tabular-nums">{formatFCFA(selectedBulletin.itsDetail.baseAnnuelle)}</span>
+                    <span>Quotient familial ({selectedBulletin.itsDetail.nombreParts} part(s))</span>
+                    <span className="text-right font-mono tabular-nums font-medium">{formatFCFA(selectedBulletin.itsDetail.quotientFamilial)}</span>
+                  </div>
+                  {selectedBulletin.itsDetail.impotParTranche.length > 0 && (
+                    <div className="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-1">
+                      <p className="font-medium text-slate-600 dark:text-slate-300">Impôt par tranche (par part) :</p>
+                      {selectedBulletin.itsDetail.impotParTranche.map((tr, i) => (
+                        <div key={i} className="flex justify-between gap-2 font-mono tabular-nums text-[11px]">
+                          <span className="text-slate-500">
+                            {formatFCFA(tr.min).replace(' FCFA', '')} – {formatFCFA(tr.max).replace(' FCFA', '')} ({tr.forfait !== undefined ? 'forfait' : `${tr.taux} %`})
+                          </span>
+                          <span>{formatFCFA(tr.impot)}</span>
+                        </div>
+                      ))}
+                      <div className="flex justify-between pt-1 border-t border-slate-200 dark:border-slate-700 font-semibold">
+                        <span>ITS annuel ({selectedBulletin.itsDetail.nombreParts} part(s))</span>
+                        <span className="font-mono tabular-nums">{formatFCFA(selectedBulletin.itsDetail.impotAnnuel)}</span>
+                      </div>
+                      <div className="flex justify-between font-bold text-red-700 dark:text-red-400">
+                        <span>ITS mensuel (÷12)</span>
+                        <span className="font-mono tabular-nums">{formatFCFA(selectedBulletin.itsDetail.impotMensuel)}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               {selectedBulletin.autresRetenues > 0 && (
                 <div className="py-2 flex justify-between text-red-600 dark:text-red-400">
                   <span>Autres retenues / avances</span>
@@ -771,7 +899,11 @@ export function PaieModule() {
                 <span className="font-mono tabular-nums">{formatFCFA(selectedBulletin.netAPayer)}</span>
               </div>
               <div className="py-2 flex justify-between text-xs text-slate-500">
-                <span>CNSS Patronale ({parametres.cnssEmployeurPct} %)</span>
+                <span>
+                  CNSS Patronale ({selectedBulletin.salaireBrut > 0
+                    ? ((selectedBulletin.cnssEmployeur / selectedBulletin.salaireBrut) * 100).toFixed(1).replace('.', ',')
+                    : parametres.cnssEmployeurPct} %)
+                </span>
                 <span className="font-mono tabular-nums">{formatFCFA(selectedBulletin.cnssEmployeur)}</span>
               </div>
               <div className="py-2 flex justify-between text-xs font-semibold text-slate-700 dark:text-slate-200">
@@ -929,6 +1061,89 @@ export function PaieModule() {
                   className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium ${BRAND_COLORS.primaryBtn}`}
                 >
                   {savingEdit ? 'Recalcul...' : 'Enregistrer'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Étape 2 : Paiement de la paie (421 D / 521-571-585 C) */}
+      {showPayModal && canComptabilise && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-lg font-semibold">Payer la paie — {getMonthLabelFR(mois)}</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Écriture auto : 421 D (salaires dus){payCharges ? ' + 431/447 D' : ''} / compte trésorerie C.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPayModal(false)}
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handlePayerPaie} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium">Compte / mode de règlement *</label>
+                <select
+                  value={payMode}
+                  onChange={(e) => setPayMode(e.target.value as ModePaiement)}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                >
+                  <option value="Virement">Banque — Virement (521)</option>
+                  <option value="Espèces">Caisse — Espèces (571)</option>
+                  <option value="Mobile Money">Mobile Money (585)</option>
+                  <option value="Chèque">Banque — Chèque (521)</option>
+                </select>
+              </div>
+              <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={payCharges}
+                  onChange={(e) => setPayCharges(e.target.checked)}
+                  className={`mt-0.5 ${BRAND_COLORS.checkboxAccent}`}
+                />
+                <span>
+                  Inclure le règlement des charges CNSS (431) et ITS (447) dans cette même sortie de trésorerie
+                </span>
+              </label>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+                <div className="flex justify-between">
+                  <span>Salaires nets (421) :</span>
+                  <span className="font-mono tabular-nums font-medium">{formatFCFA(stats.totalAPayerNet)}</span>
+                </div>
+                {payCharges && (
+                  <div className="flex justify-between">
+                    <span>Charges CNSS &amp; ITS (431 / 447) :</span>
+                    <span className="font-mono tabular-nums font-medium">{formatFCFA(stats.totalAPayerCharges)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between pt-1 border-t border-slate-200 dark:border-slate-700 font-bold text-sm">
+                  <span>Total à décaisser :</span>
+                  <span className="font-mono tabular-nums">
+                    {formatFCFA(stats.totalAPayerNet + (payCharges ? stats.totalAPayerCharges : 0))}
+                  </span>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPayModal(false)}
+                  className="min-h-[44px] px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-medium"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={paying}
+                  className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50 ${BRAND_COLORS.primaryBtn}`}
+                >
+                  {paying ? 'Paiement...' : 'Confirmer le paiement'}
                 </button>
               </div>
             </form>

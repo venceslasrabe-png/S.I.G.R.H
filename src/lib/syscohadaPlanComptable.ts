@@ -46,6 +46,9 @@ export const SYSCOHADA_DEFAULT_COMPTES: DefaultCompteSeed[] = [
   { numero: '244200', intitule: 'Matériel informatique', classe: 2, sensNormal: 'Débit', lettrable: false },
   { numero: '245000', intitule: 'Matériel de transport', classe: 2, sensNormal: 'Débit', lettrable: false },
   { numero: '275000', intitule: 'Dépôts et cautionnements versés', classe: 2, sensNormal: 'Débit', lettrable: false },
+  { numero: '281300', intitule: 'Amortissements des logiciels et sites internet', classe: 2, sensNormal: 'Crédit', lettrable: false },
+  { numero: '283100', intitule: 'Amortissements des bâtiments', classe: 2, sensNormal: 'Crédit', lettrable: false },
+  { numero: '284100', intitule: 'Amortissements du matériel et outillage', classe: 2, sensNormal: 'Crédit', lettrable: false },
   { numero: '284400', intitule: 'Amortissements du matériel de bureau et informatique', classe: 2, sensNormal: 'Crédit', lettrable: false },
   { numero: '284500', intitule: 'Amortissements du matériel de transport', classe: 2, sensNormal: 'Crédit', lettrable: false },
 
@@ -63,16 +66,18 @@ export const SYSCOHADA_DEFAULT_COMPTES: DefaultCompteSeed[] = [
   { numero: '411100', intitule: 'Clients ordinaires', classe: 4, sensNormal: 'Débit', lettrable: true },
   { numero: '418100', intitule: 'Clients, produits à recevoir', classe: 4, sensNormal: 'Débit', lettrable: true },
   { numero: '419100', intitule: 'Clients, avances et acomptes reçus', classe: 4, sensNormal: 'Crédit', lettrable: true },
+  { numero: '421000', intitule: 'Personnel, rémunérations dues (421)', classe: 4, sensNormal: 'Crédit', lettrable: true, estSysteme: true },
   { numero: '421100', intitule: 'Personnel, avances et acomptes', classe: 4, sensNormal: 'Débit', lettrable: true },
-  { numero: '422000', intitule: 'Personnel, rémunérations dues', classe: 4, sensNormal: 'Crédit', lettrable: true, estSysteme: true },
+  { numero: '422000', intitule: 'Personnel, rémunérations dues (422 — historique)', classe: 4, sensNormal: 'Crédit', lettrable: true, estSysteme: true },
   { numero: '431000', intitule: 'Sécurité sociale (CNSS)', classe: 4, sensNormal: 'Crédit', lettrable: true, estSysteme: true },
-  { numero: '443100', intitule: 'État, TVA facturée sur ventes (18 %)', classe: 4, sensNormal: 'Crédit', lettrable: false, estSysteme: true },
-  { numero: '443200', intitule: 'État, TVA facturée sur prestations de services', classe: 4, sensNormal: 'Crédit', lettrable: false },
+  { numero: '443100', intitule: 'État, TVA facturée sur ventes de biens (18 %)', classe: 4, sensNormal: 'Crédit', lettrable: false, estSysteme: true },
+  { numero: '443200', intitule: 'État, TVA facturée sur prestations de services', classe: 4, sensNormal: 'Crédit', lettrable: false, estSysteme: true },
   { numero: '444100', intitule: 'État, TVA due ou crédit de TVA', classe: 4, sensNormal: 'Mixte', lettrable: false },
   { numero: '445100', intitule: 'État, TVA récupérable sur immobilisations', classe: 4, sensNormal: 'Débit', lettrable: false },
   { numero: '445200', intitule: 'État, TVA récupérable sur achats', classe: 4, sensNormal: 'Débit', lettrable: false, estSysteme: true },
   { numero: '445400', intitule: 'État, TVA récupérable sur services extérieurs', classe: 4, sensNormal: 'Débit', lettrable: false },
-  { numero: '447200', intitule: 'État, impôts sur salaires (IRPP / ITS retenu)', classe: 4, sensNormal: 'Crédit', lettrable: false, estSysteme: true },
+  { numero: '447000', intitule: 'État, impôts retenus à la source', classe: 4, sensNormal: 'Crédit', lettrable: false, estSysteme: true },
+  { numero: '447200', intitule: 'État, impôts sur salaires (ITS / IRPP retenu)', classe: 4, sensNormal: 'Crédit', lettrable: false, estSysteme: true },
   { numero: '447800', intitule: 'État, retenues à la source sur prestations et fournisseurs', classe: 4, sensNormal: 'Mixte', lettrable: false, estSysteme: true },
   { numero: '449200', intitule: 'Centimes additionnels et taxes assimilées', classe: 4, sensNormal: 'Crédit', lettrable: false },
   { numero: '471100', intitule: 'Débiteurs divers', classe: 4, sensNormal: 'Débit', lettrable: true },
@@ -83,9 +88,10 @@ export const SYSCOHADA_DEFAULT_COMPTES: DefaultCompteSeed[] = [
   { numero: '514000', intitule: 'Chèques à l’encaissement', classe: 5, sensNormal: 'Débit', lettrable: false },
   { numero: '521100', intitule: 'Banque locale principale (FCFA)', classe: 5, sensNormal: 'Débit', lettrable: false, estSysteme: true },
   { numero: '521200', intitule: 'Banque locale secondaire (FCFA)', classe: 5, sensNormal: 'Débit', lettrable: false },
-  { numero: '531100', intitule: 'Mobile Money (MTN MoMo / Airtel Money)', classe: 5, sensNormal: 'Débit', lettrable: false },
+  { numero: '531100', intitule: 'Mobile Money (531 — historique)', classe: 5, sensNormal: 'Débit', lettrable: false },
   { numero: '571100', intitule: 'Caisse siège en FCFA', classe: 5, sensNormal: 'Débit', lettrable: false, estSysteme: true },
-  { numero: '585000', intitule: 'Virements de fonds (compte de passage)', classe: 5, sensNormal: 'Mixte', lettrable: false },
+  { numero: '585000', intitule: 'Mobile Money / Virements de fonds (585)', classe: 5, sensNormal: 'Mixte', lettrable: false, estSysteme: true },
+  { numero: '585100', intitule: 'Mobile Money (MTN MoMo / Airtel Money)', classe: 5, sensNormal: 'Débit', lettrable: false },
 
   // Classe 6 — Charges des activités ordinaires
   { numero: '601100', intitule: 'Achats de marchandises', classe: 6, sensNormal: 'Débit', lettrable: false, estSysteme: true },
@@ -94,6 +100,9 @@ export const SYSCOHADA_DEFAULT_COMPTES: DefaultCompteSeed[] = [
   { numero: '605100', intitule: 'Fournitures non stockables — Eau et électricité', classe: 6, sensNormal: 'Débit', lettrable: false },
   { numero: '605500', intitule: 'Fournitures de bureau non stockables', classe: 6, sensNormal: 'Débit', lettrable: false },
   { numero: '605600', intitule: 'Achats de petit matériel et outillage', classe: 6, sensNormal: 'Débit', lettrable: false },
+  { numero: '606100', intitule: 'Achats non stockés d’emballages', classe: 6, sensNormal: 'Débit', lettrable: false },
+  { numero: '607100', intitule: 'Achats de travaux, matériels et équipements', classe: 6, sensNormal: 'Débit', lettrable: false },
+  { numero: '608100', intitule: 'Achats d’emballages perdus', classe: 6, sensNormal: 'Débit', lettrable: false },
   { numero: '612000', intitule: 'Transports sur ventes', classe: 6, sensNormal: 'Débit', lettrable: false },
   { numero: '622200', intitule: 'Locations et charges locatives de bureaux', classe: 6, sensNormal: 'Débit', lettrable: false },
   { numero: '624200', intitule: 'Entretien, réparations et maintenance', classe: 6, sensNormal: 'Débit', lettrable: false },
@@ -104,10 +113,13 @@ export const SYSCOHADA_DEFAULT_COMPTES: DefaultCompteSeed[] = [
   { numero: '632400', intitule: 'Honoraires et prestations de services extérieurs', classe: 6, sensNormal: 'Débit', lettrable: false },
   { numero: '641200', intitule: 'Impôts, taxes et droits d’enregistrement', classe: 6, sensNormal: 'Débit', lettrable: false },
   { numero: '658000', intitule: 'Charges diverses de gestion courante', classe: 6, sensNormal: 'Débit', lettrable: false },
+  { numero: '661000', intitule: 'Rémunérations directes versées au personnel national', classe: 6, sensNormal: 'Débit', lettrable: false, estSysteme: true },
   { numero: '661100', intitule: 'Appointements, salaires et commissions', classe: 6, sensNormal: 'Débit', lettrable: false, estSysteme: true },
   { numero: '663100', intitule: 'Indemnités de logement, transport et primes', classe: 6, sensNormal: 'Débit', lettrable: false },
+  { numero: '664000', intitule: 'Charges sociales', classe: 6, sensNormal: 'Débit', lettrable: false, estSysteme: true },
   { numero: '664100', intitule: 'Charges sociales patronales (CNSS employeur)', classe: 6, sensNormal: 'Débit', lettrable: false, estSysteme: true },
-  { numero: '681300', intitule: 'Dotations aux amortissements des immobilisations', classe: 6, sensNormal: 'Débit', lettrable: false },
+  { numero: '681200', intitule: 'Dotations aux amortissements des immobilisations incorporelles', classe: 6, sensNormal: 'Débit', lettrable: false },
+  { numero: '681300', intitule: 'Dotations aux amortissements des immobilisations corporelles', classe: 6, sensNormal: 'Débit', lettrable: false },
 
   // Classe 7 — Produits des activités ordinaires
   { numero: '701100', intitule: 'Ventes de marchandises', classe: 7, sensNormal: 'Crédit', lettrable: false, estSysteme: true },
@@ -134,6 +146,7 @@ export const DEFAULT_JOURNAUX_SYSCOHADA: DefaultJournalSeed[] = [
   { code: 'VTE', libelle: 'Journal des Ventes', type: 'Ventes' },
   { code: 'BQ', libelle: 'Journal de Banque', type: 'Trésorerie', compteContrepartie: '521100' },
   { code: 'CAI', libelle: 'Journal de Caisse', type: 'Trésorerie', compteContrepartie: '571100' },
+  { code: 'MM', libelle: 'Journal Mobile Money', type: 'Trésorerie', compteContrepartie: '585000' },
   { code: 'PAIE', libelle: 'Journal de Paie & Charges Sociales', type: 'Paie' },
   { code: 'OD', libelle: 'Journal des Opérations Diverses', type: 'Opérations Diverses' },
   { code: 'AN', libelle: 'Journal des À-Nouveaux', type: 'À Nouveaux' },
@@ -188,6 +201,27 @@ export const MODELES_SAISIE_SYSCOHADA: ModeleSaisieSYSCOHADA[] = [
     lignes: [
       { compteNumero: '401000', libelle: 'Apurement dette fournisseur', sens: 'D', montantDefaut: 50000 },
       { compteNumero: '571100', libelle: 'Sortie caisse siège FCFA', sens: 'C', montantDefaut: 50000 },
+    ],
+  },
+  {
+    id: 'cai_vente_ttc',
+    titre: 'Vente espèces 118 000 TTC (TVA 18 %)',
+    journalCode: 'CAI',
+    libelle: 'Vente prestation encaissée en espèces (+ TVA 18 %)',
+    lignes: [
+      { compteNumero: '571100', libelle: 'Entrée caisse siège TTC', sens: 'D', montantDefaut: 118000 },
+      { compteNumero: '706100', libelle: 'Prestation de services HT', sens: 'C', montantDefaut: 100000 },
+      { compteNumero: '443200', libelle: 'TVA collectée services 18 %', sens: 'C', montantDefaut: 18000 },
+    ],
+  },
+  {
+    id: 'mm_enc',
+    titre: 'Encaissement Mobile Money (585)',
+    journalCode: 'MM',
+    libelle: 'Encaissement client via Mobile Money',
+    lignes: [
+      { compteNumero: '585000', libelle: 'Entrée Mobile Money FCFA', sens: 'D', montantDefaut: 50000 },
+      { compteNumero: '411000', libelle: 'Règlement facture client', sens: 'C', montantDefaut: 50000 },
     ],
   },
 ];
@@ -292,7 +326,7 @@ export function assertBalancedDoubleEntry(lignesInput: LigneEcriturePartieDouble
   if (totalDebit !== totalCredit) {
     const ecart = Math.abs(totalDebit - totalCredit);
     throw new Error(
-      `Écriture déséquilibrée : Total Débit (${formatFCFA(totalDebit)}) ≠ Total Crédit (${formatFCFA(totalCredit)}). Écart de ${formatFCFA(ecart)}. Enregistrement bloqué conformément au principe de la partie double.`
+      `Écriture déséquilibrée : écart de ${formatFCFA(ecart)} (Total Débit ${formatFCFA(totalDebit)} ≠ Total Crédit ${formatFCFA(totalCredit)}). Enregistrement bloqué conformément au principe de la partie double.`
     );
   }
 
@@ -316,10 +350,10 @@ export function buildExtourneLignes(
 }
 
 export const COMPTES_IMPUTATION_VENTE: Array<{ numero: string; intitule: string; tvaCompte: string }> = [
-  { numero: '706100', intitule: 'Services vendus / Prestations de services', tvaCompte: '443100' },
+  { numero: '706100', intitule: 'Services vendus / Prestations de services', tvaCompte: '443200' },
   { numero: '701100', intitule: 'Ventes de marchandises', tvaCompte: '443100' },
   { numero: '707100', intitule: 'Ports et frais accessoires facturés', tvaCompte: '443100' },
-  { numero: '758000', intitule: 'Produits divers de gestion courante', tvaCompte: '443100' },
+  { numero: '758000', intitule: 'Produits divers de gestion courante', tvaCompte: '443200' },
 ];
 
 export const COMPTES_IMPUTATION_ACHAT: Array<{ numero: string; intitule: string; tvaCompte: string }> = [
@@ -361,9 +395,9 @@ export function resolveTresorerieMapping(modePaiement: string): {
   }
   if (modePaiement === 'Mobile Money') {
     return {
-      journalCode: 'BQ',
-      compteNumero: '531100',
-      compteIntitule: 'Mobile Money (MTN MoMo / Airtel Money)',
+      journalCode: 'MM',
+      compteNumero: '585000',
+      compteIntitule: 'Mobile Money / Virements de fonds (585)',
     };
   }
   return {
@@ -425,4 +459,69 @@ export function computeLigneMontantsFCFA(params: {
   };
 }
 
+export interface BalanceGeneraleLigne {
+  compteNumero: string;
+  compteIntitule: string;
+  totalDebit: number;
+  totalCredit: number;
+  soldeDebiteur: number;
+  soldeCrediteur: number;
+}
 
+export function computeBalanceGenerale(
+  ecritures: Array<{ statut: string; lignes: LigneEcriturePartieDouble[] }>
+): {
+  lignes: BalanceGeneraleLigne[];
+  totalMouvementDebit: number;
+  totalMouvementCredit: number;
+  totalSoldeDebiteur: number;
+  totalSoldeCrediteur: number;
+  equilibree: boolean;
+} {
+  const map = new Map<string, BalanceGeneraleLigne>();
+  for (const e of ecritures) {
+    if (e.statut !== 'Validée') continue;
+    for (const l of e.lignes || []) {
+      const cur = map.get(l.compteNumero) || {
+        compteNumero: l.compteNumero,
+        compteIntitule: l.compteIntitule,
+        totalDebit: 0,
+        totalCredit: 0,
+        soldeDebiteur: 0,
+        soldeCrediteur: 0,
+      };
+      cur.totalDebit += Math.round(Number(l.debit) || 0);
+      cur.totalCredit += Math.round(Number(l.credit) || 0);
+      map.set(l.compteNumero, cur);
+    }
+  }
+
+  let totalMouvementDebit = 0;
+  let totalMouvementCredit = 0;
+  let totalSoldeDebiteur = 0;
+  let totalSoldeCrediteur = 0;
+
+  const lignes = Array.from(map.values())
+    .sort((a, b) => a.compteNumero.localeCompare(b.compteNumero, 'fr'))
+    .map((row) => {
+      const diff = row.totalDebit - row.totalCredit;
+      const soldeDebiteur = diff > 0 ? diff : 0;
+      const soldeCrediteur = diff < 0 ? -diff : 0;
+      totalMouvementDebit += row.totalDebit;
+      totalMouvementCredit += row.totalCredit;
+      totalSoldeDebiteur += soldeDebiteur;
+      totalSoldeCrediteur += soldeCrediteur;
+      return { ...row, soldeDebiteur, soldeCrediteur };
+    });
+
+  return {
+    lignes,
+    totalMouvementDebit,
+    totalMouvementCredit,
+    totalSoldeDebiteur,
+    totalSoldeCrediteur,
+    equilibree:
+      totalMouvementDebit === totalMouvementCredit &&
+      totalSoldeDebiteur === totalSoldeCrediteur,
+  };
+}

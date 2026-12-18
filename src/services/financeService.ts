@@ -12,10 +12,16 @@ import {
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { MONTANT_MIN_1_ERROR, validateMontantFCFA } from '../lib/fcfa';
 import {
+  assertSufficientTreasuryForBatchOutflow,
+  assertSufficientTreasuryForCaisseDelete,
+  assertSufficientTreasuryForCaisseSave,
+} from '../lib/tresorerieGuard';
+import {
   assertEcritureTiersCoherence,
   assertFactureTiersCoherence,
   checkOwnCompanyConflict,
   computeNextCompteSYSCOHADA,
+  findDuplicateTiers,
   normalizePhoneTiers,
   normalizeTiersEntity,
   sanitizeFieldAgainstPlaceholder,
@@ -33,6 +39,7 @@ import {
   getTodayISO,
   ModePaiement,
   Presence,
+  ROLE_PERMISSIONS,
   SalarieComplet,
   SensFactureTiers,
   StatutTiers,
@@ -46,6 +53,8 @@ import {
   appendAutoEcritureToBatch,
   appendAutoExtourneToBatch,
   appendPaieDoubleEntriesToBatch,
+  appendPaiePaiementEntryToBatch,
+  appendPaieValidationEntryToBatch,
   buildCaisseOrPaiementDoubleEntryInput,
   buildFactureDoubleEntryInput,
   ensureComptaAutoContext,
@@ -205,6 +214,9 @@ export async function saveTiers(params: {
   notes: string;
 }): Promise<void> {
   const { entreprise, actor, existingTiers } = params;
+  if (ROLE_PERMISSIONS[actor.role].tiers !== 'write') {
+    throw new Error('Action refusée : votre rôle ne permet pas de créer ou modifier des tiers.');
+  }
   const entrepriseId = entreprise.id;
   const isNew = !params.id;
   const id = params.id || generateSafeId('trs');
@@ -227,6 +239,27 @@ export async function saveTiers(params: {
   const ownConflict = checkOwnCompanyConflict(entreprise, { nom, nomCommercial, ifu, rccm });
   if (ownConflict) {
     throw new Error(ownConflict);
+  }
+
+  // Blocage strict des doublons sur IFU/NIU ou RCCM
+  const dupMatches = findDuplicateTiers(existingTiers, {
+    id: params.id,
+    nom,
+    ifu,
+    rccm,
+    telephone: params.telephone,
+  });
+  const blockingIfu = dupMatches.find((m) => m.reasons.includes('ifu'));
+  if (blockingIfu) {
+    throw new Error(
+      `Doublon bloquant : l’IFU/NIU « ${ifu} » est déjà attribué au tiers « ${blockingIfu.tiers.nom} ».`
+    );
+  }
+  const blockingRccm = dupMatches.find((m) => m.reasons.includes('rccm'));
+  if (blockingRccm) {
+    throw new Error(
+      `Doublon bloquant : le RCCM « ${rccm} » est déjà attribué au tiers « ${blockingRccm.tiers.nom} ».`
+    );
   }
 
   const phoneCheck = normalizePhoneTiers(params.telephone);
@@ -322,6 +355,8 @@ export async function saveTiers(params: {
     cibleId: id,
     cibleLabel: `${payload.type} — ${payload.nom}`,
     details: `Compte SYSCOHADA : ${comptesLabel || '—'} · Conditions : ${payload.conditionsPaiement} · Statut : ${statut}`,
+    avant: previous ? `${previous.nom} (${previous.type}, ${previous.statut}, IFU:${previous.ifu || '—'}, RCCM:${previous.rccm || '—'})` : '',
+    apres: `${payload.nom} (${payload.type}, ${statut}, IFU:${payload.ifu || '—'}, RCCM:${payload.rccm || '—'})`,
   });
 
   try {
@@ -396,6 +431,9 @@ export async function archiveOrRestoreTiers(params: {
   nextStatut: StatutTiers;
 }): Promise<void> {
   const { entrepriseId, actor, tiers, nextStatut } = params;
+  if (ROLE_PERMISSIONS[actor.role].tiers !== 'write') {
+    throw new Error('Action refusée : votre rôle ne permet pas d’archiver ou réactiver un tiers.');
+  }
   const now = serverTimestamp();
   const batch = writeBatch(db);
   const ref = doc(db, 'entreprises', entrepriseId, 'tiers', tiers.id);
@@ -431,8 +469,10 @@ export async function archiveOrRestoreTiers(params: {
     cibleLabel: `${tiers.type} — ${tiers.nom}`,
     details:
       nextStatut === 'Archivé'
-        ? 'Tiers archivé (conservé dans l’historique et les rapports).'
-        : 'Tiers réactivé.',
+        ? 'Tiers archivé (conservé dans l’historique et les rapports). Compte auxiliaire passé Inactif.'
+        : 'Tiers réactivé. Compte auxiliaire repassé Actif.',
+    avant: `Statut : ${tiers.statut}`,
+    apres: `Statut : ${nextStatut}`,
   });
 
   try {
@@ -448,6 +488,9 @@ export async function deleteTiers(params: {
   tiers: Tiers;
 }): Promise<void> {
   const { entrepriseId, actor, tiers } = params;
+  if (ROLE_PERMISSIONS[actor.role].tiers !== 'write') {
+    throw new Error('Action refusée : votre rôle ne permet pas de supprimer un tiers.');
+  }
 
   // Contrôle d'intégrité : interdire la suppression si au moins une opération ou un document commercial existe
   const [ecrituresSnap, facturesSnap, docsComSnap] = await Promise.all([
@@ -540,6 +583,9 @@ export async function saveFactureTiers(params: {
   notes: string;
 }): Promise<{ numeroPieceCompta: string }> {
   const { entrepriseId, actor, tiers } = params;
+  if (ROLE_PERMISSIONS[actor.role].tiers !== 'write') {
+    throw new Error('Action refusée : votre rôle ne permet pas d’émettre ou modifier des factures.');
+  }
   assertFactureTiersCoherence(params.sens, tiers);
 
   const numeroFacture = params.numeroFacture.trim();
@@ -773,8 +819,12 @@ export async function saveEcriture(params: {
   tiersObj?: Tiers | null;
   factureId?: string;
   compteContrepartie?: string;
+  tauxTva?: number;
 }): Promise<{ numeroPieceCompta: string }> {
   const { entrepriseId, actor } = params;
+  if (ROLE_PERMISSIONS[actor.role].caisse !== 'write') {
+    throw new Error('Action refusée : votre rôle ne permet pas de saisir ou modifier des opérations de trésorerie.');
+  }
 
   const montantCheck = validateMontantFCFA(params.montant);
   if (!montantCheck.valid) {
@@ -797,35 +847,47 @@ export async function saveEcriture(params: {
     assertEcritureTiersCoherence(params.type, targetTiers);
   }
 
-  const context = await ensureComptaAutoContext(
-    entrepriseId,
-    actor,
-    params.dateOperation.slice(0, 4)
-  );
+  const [ecrituresAll, context] = await Promise.all([
+    listEcritures(entrepriseId),
+    ensureComptaAutoContext(entrepriseId, actor, params.dateOperation.slice(0, 4)),
+  ]);
   const exercice = resolveOpenExerciceForDate(context.exercices, params.dateOperation);
 
   const isNew = !params.id;
   const id = params.id || generateSafeId('ecr');
   const now = serverTimestamp();
 
+  const previousEcriture = !isNew ? ecrituresAll.find((e) => e.id === id) || null : null;
+  const prevAuto = !isNew
+    ? context.ecritures.find(
+        (e) => e.sourceRefId === id && !e.estExtourne && !e.extourneeParId
+      )
+    : undefined;
+
+  // Contrôle bloquant côté logique métier (création ET modification) : refus si découvert
+  assertSufficientTreasuryForCaisseSave({
+    ecrituresCaisse: ecrituresAll,
+    ecrituresPartieDouble: context.ecritures,
+    previousEcriture,
+    previousAutoComptaId: prevAuto?.id,
+    newType: params.type,
+    newMode: params.modePaiement,
+    newMontant: montant,
+  });
+
   const batch = writeBatch(db);
   const ref = doc(db, 'entreprises', entrepriseId, 'ecritures', id);
 
-  if (!isNew) {
-    const prevAuto = context.ecritures.find(
-      (e) => e.sourceRefId === id && !e.estExtourne && !e.extourneeParId
-    );
-    if (prevAuto) {
-      appendAutoExtourneToBatch({
-        batch,
-        entrepriseId,
-        actor,
-        context,
-        ecritureOrigine: prevAuto,
-        motif: `Modification opération ${params.numeroPiece}`,
-        dateExtourne: params.dateOperation,
-      });
-    }
+  if (!isNew && prevAuto) {
+    appendAutoExtourneToBatch({
+      batch,
+      entrepriseId,
+      actor,
+      context,
+      ecritureOrigine: prevAuto,
+      motif: `Modification opération ${params.numeroPiece}`,
+      dateExtourne: params.dateOperation,
+    });
   }
 
   const entryInput = buildCaisseOrPaiementDoubleEntryInput({
@@ -835,6 +897,7 @@ export async function saveEcriture(params: {
     numeroPiece: params.numeroPiece.trim(),
     libelle: params.libelle.trim(),
     montant,
+    tauxTva: params.tauxTva,
     tiers: targetTiers,
     compteContrepartie: params.compteContrepartie,
     comptesMap: context.comptesMap,
@@ -913,11 +976,21 @@ export async function deleteEcriture(params: {
   ecriture: EcritureComptable;
 }): Promise<void> {
   const { entrepriseId, actor, ecriture } = params;
-  const context = await ensureComptaAutoContext(
-    entrepriseId,
-    actor,
-    ecriture.dateOperation.slice(0, 4)
-  );
+  if (ROLE_PERMISSIONS[actor.role].caisse !== 'write') {
+    throw new Error('Action refusée : votre rôle ne permet pas de supprimer une écriture de trésorerie.');
+  }
+  const [ecrituresAll, context] = await Promise.all([
+    listEcritures(entrepriseId),
+    ensureComptaAutoContext(entrepriseId, actor, ecriture.dateOperation.slice(0, 4)),
+  ]);
+
+  // Empêche la suppression d'une entrée déjà dépensée qui rendrait la trésorerie négative
+  assertSufficientTreasuryForCaisseDelete({
+    ecrituresCaisse: ecrituresAll,
+    ecrituresPartieDouble: context.ecritures,
+    ecriture,
+  });
+
   const linkedAuto = context.ecritures.find(
     (e) =>
       (e.id === ecriture.ecritureComptaId || e.sourceRefId === ecriture.id) &&
@@ -989,8 +1062,20 @@ export async function generateOrUpdateMonthPaies(params: {
   existingBulletins: BulletinPaie[];
 }): Promise<number> {
   const { entreprise, actor, mois, salaries, presences, existingBulletins } = params;
+  const paieAccess = ROLE_PERMISSIONS[actor.role].paie;
+  if (paieAccess !== 'write' && paieAccess !== 'prepare') {
+    throw new Error('Action refusée : votre rôle ne permet pas de générer ou modifier des bulletins de paie.');
+  }
   const actifs = salaries.filter((s) => s.statut !== 'Sorti' && s.remuneration);
   if (actifs.length === 0) return 0;
+
+  const missingCnss = actifs.filter((s) => !(s.numeroCnss || '').trim());
+  if (missingCnss.length > 0) {
+    const names = missingCnss.map((s) => `${s.prenoms} ${s.nom}`).join(', ');
+    throw new Error(
+      `Numéro CNSS obligatoire avant préparation de la paie. Complétez la fiche salarié pour : ${names}.`
+    );
+  }
 
   const existingBySal = new Map(
     existingBulletins.filter((b) => b.mois === mois).map((b) => [b.salarieId, b])
@@ -1018,6 +1103,7 @@ export async function generateOrUpdateMonthPaies(params: {
     const anneesAnc = calculateSeniorityYears(sal.dateEmbauche, mois);
     const pctAnciennete = anneesAnc >= 2 ? Math.min(25, anneesAnc) : 0;
     const primeAnciennete = Math.round((rem.salaireBase * pctAnciennete) / 100);
+    const nombreParts = sal.nombreParts && sal.nombreParts >= 1 ? sal.nombreParts : 1;
 
     const calc = calculatePaieBreakdown({
       salaireBase: rem.salaireBase,
@@ -1028,6 +1114,7 @@ export async function generateOrUpdateMonthPaies(params: {
       heuresSupMontant,
       retenueAbsences,
       autresRetenues: prev?.autresRetenues || 0,
+      nombreParts,
       parametres: entreprise.parametres,
     });
 
@@ -1042,7 +1129,7 @@ export async function generateOrUpdateMonthPaies(params: {
       nomComplet: `${sal.prenoms} ${sal.nom}`,
       poste: sal.poste,
       departement: sal.departement,
-      numeroCnss: sal.numeroCnss || '',
+      numeroCnss: sal.numeroCnss!.trim(),
       modePaiement: rem.modePaiement,
       salaireBase: rem.salaireBase,
       indemniteLogement: rem.indemniteLogement,
@@ -1098,6 +1185,10 @@ export async function updateBulletinVariables(params: {
   autresRetenues: number;
 }): Promise<void> {
   const { entreprise, actor, bulletin } = params;
+  const paieAccess = ROLE_PERMISSIONS[actor.role].paie;
+  if (paieAccess !== 'write' && paieAccess !== 'prepare') {
+    throw new Error('Action refusée : votre rôle ne permet pas de modifier un bulletin de paie.');
+  }
   const calc = calculatePaieBreakdown({
     salaireBase: bulletin.salaireBase,
     indemniteLogement: bulletin.indemniteLogement,
@@ -1107,6 +1198,7 @@ export async function updateBulletinVariables(params: {
     heuresSupMontant: params.heuresSupMontant,
     retenueAbsences: params.retenueAbsences,
     autresRetenues: params.autresRetenues,
+    nombreParts: bulletin.nombreParts || 1,
     parametres: entreprise.parametres,
   });
 
@@ -1167,12 +1259,245 @@ export async function deleteBulletinPaie(params: {
   }
 }
 
+export async function validerPaieDuMois(params: {
+  entrepriseId: string;
+  actor: UtilisateurEntreprise;
+  mois: string;
+}): Promise<{ count: number; totalBrut: number; totalNet: number; totalCharges: number; numeroPiecePaie: string }> {
+  const { entrepriseId, actor, mois } = params;
+  const paieAccess = ROLE_PERMISSIONS[actor.role].paie;
+  if (paieAccess !== 'write' && paieAccess !== 'accountant') {
+    throw new Error('Action refusée : la validation comptable de la paie est réservée à l’Administrateur ou au Comptable.');
+  }
+  const today = getTodayISO();
+  const [paiesAll, context] = await Promise.all([
+    listPaies(entrepriseId),
+    ensureComptaAutoContext(entrepriseId, actor, today.slice(0, 4)),
+  ]);
+
+  const dejaValide = context.ecritures.some(
+    (e) => e.sourceRefId === `paie_${mois}` && !e.estExtourne && !e.extourneeParId
+  );
+  if (dejaValide) {
+    throw new Error(`La paie de ${getMonthLabelFR(mois)} a déjà été validée en comptabilité.`);
+  }
+
+  const bulletins = paiesAll.filter((b) => b.mois === mois && !b.comptabilise);
+  if (bulletins.length === 0) {
+    throw new Error(`Aucun bulletin à valider pour ${getMonthLabelFR(mois)}. Préparez d’abord la paie du mois.`);
+  }
+
+  const exercice = resolveOpenExerciceForDate(context.exercices, today);
+  const totalBrut = bulletins.reduce((s, b) => s + b.salaireBrut, 0);
+  const totalNet = bulletins.reduce((s, b) => s + b.netAPayer, 0);
+  const totalCharges = bulletins.reduce((s, b) => s + b.cnssSalarie + b.cnssEmployeur + b.irpp, 0);
+
+  const now = serverTimestamp();
+  const batch = writeBatch(db);
+  const { constatationId, numeroPiece } = appendPaieValidationEntryToBatch({
+    batch,
+    entrepriseId,
+    actor,
+    context,
+    exercice,
+    mois,
+    dateOperation: today,
+    bulletins,
+  });
+
+  for (const b of bulletins) {
+    batch.update(doc(db, 'entreprises', entrepriseId, 'paies', b.id), {
+      comptabilise: true,
+      ecritureId: constatationId,
+      dateComptabilisation: today,
+      paye: false,
+      updatedAt: now,
+    });
+  }
+
+  addAuditToBatch(batch, {
+    entrepriseId,
+    acteurUid: actor.uid,
+    acteurNom: actor.nom,
+    acteurRole: actor.role,
+    action: 'ACTIVATION',
+    module: 'Paie',
+    cibleId: constatationId,
+    cibleLabel: `Validation paie ${getMonthLabelFR(mois)} (${numeroPiece})`,
+    details: `${bulletins.length} bulletins · 661/664 D / 421,431,447 C · Nets : ${totalNet} FCFA · Charges : ${totalCharges} FCFA`,
+    avant: `${bulletins.length} bulletins en préparation`,
+    apres: `Validée en journal PAIE (${numeroPiece}) — en attente de paiement`,
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `entreprises/${entrepriseId}/ecritures_comptables`);
+  }
+
+  return { count: bulletins.length, totalBrut, totalNet, totalCharges, numeroPiecePaie: numeroPiece };
+}
+
+export async function payerPaieDuMois(params: {
+  entrepriseId: string;
+  actor: UtilisateurEntreprise;
+  mois: string;
+  modePaiement: ModePaiement;
+  inclureChargesSociales?: boolean;
+}): Promise<{ count: number; totalNet: number; totalChargesPayees: number; numeroPiecePaiement: string }> {
+  const { entrepriseId, actor, mois, modePaiement, inclureChargesSociales = true } = params;
+  const paieAccess = ROLE_PERMISSIONS[actor.role].paie;
+  if (paieAccess !== 'write' && paieAccess !== 'accountant') {
+    throw new Error('Action refusée : le paiement comptable de la paie est réservé à l’Administrateur ou au Comptable.');
+  }
+  const today = getTodayISO();
+
+  const [paiesAll, ecrituresAll, context] = await Promise.all([
+    listPaies(entrepriseId),
+    listEcritures(entrepriseId),
+    ensureComptaAutoContext(entrepriseId, actor, today.slice(0, 4)),
+  ]);
+
+  const dejaPaye = ecrituresAll.some((e) => e.paieMoisRef === mois);
+  if (dejaPaye) {
+    throw new Error(`La paie de ${getMonthLabelFR(mois)} a déjà été payée.`);
+  }
+
+  const bulletins = paiesAll.filter((b) => b.mois === mois && b.comptabilise && !b.paye);
+  if (bulletins.length === 0) {
+    throw new Error(`Validez d’abord la paie de ${getMonthLabelFR(mois)} avant d’enregistrer le paiement.`);
+  }
+
+  const exercice = resolveOpenExerciceForDate(context.exercices, today);
+  const totalNet = bulletins.reduce((s, b) => s + b.netAPayer, 0);
+  const totalCnss = inclureChargesSociales
+    ? bulletins.reduce((s, b) => s + b.cnssSalarie + b.cnssEmployeur, 0)
+    : 0;
+  const totalIts = inclureChargesSociales ? bulletins.reduce((s, b) => s + b.irpp, 0) : 0;
+  const totalChargesPayees = totalCnss + totalIts;
+
+  // Contrôle bloquant avant décaissement (521 / 571 / 585)
+  assertSufficientTreasuryForBatchOutflow({
+    ecrituresCaisse: ecrituresAll,
+    ecrituresPartieDouble: context.ecritures,
+    mode: modePaiement,
+    montantTotal: totalNet + totalChargesPayees,
+  });
+
+  const now = serverTimestamp();
+  const ecritureNetId = generateSafeId('ecr');
+  const ecritureChgId = generateSafeId('ecr');
+
+  const batch = writeBatch(db);
+  const { paiementNetId, numeroPiece } = appendPaiePaiementEntryToBatch({
+    batch,
+    entrepriseId,
+    actor,
+    context,
+    exercice,
+    mois,
+    dateOperation: today,
+    modePaiement,
+    totalNet,
+    totalCnss,
+    totalIts,
+    ecritureNetId,
+    ecritureChgId: totalChargesPayees > 0 ? ecritureChgId : undefined,
+  });
+
+  if (totalNet > 0) {
+    batch.set(doc(db, 'entreprises', entrepriseId, 'ecritures', ecritureNetId), {
+      id: ecritureNetId,
+      entrepriseId,
+      dateOperation: today,
+      mois,
+      type: 'Sortie',
+      categorie: 'Salaires & Paie',
+      modePaiement,
+      numeroPiece: `PAIE-${mois}-NET`,
+      libelle: `Salaires nets du mois de ${getMonthLabelFR(mois)} (${bulletins.length} salarié(s))`,
+      montant: totalNet,
+      tiersId: '',
+      tiersNom: 'Personnel salarié',
+      factureId: '',
+      paieMoisRef: mois,
+      compteContrepartie: '421000',
+      ecritureComptaId: paiementNetId,
+      creeParNom: actor.nom,
+      modifieParNom: actor.nom,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  if (totalChargesPayees > 0) {
+    batch.set(doc(db, 'entreprises', entrepriseId, 'ecritures', ecritureChgId), {
+      id: ecritureChgId,
+      entrepriseId,
+      dateOperation: today,
+      mois,
+      type: 'Sortie',
+      categorie: 'Impôts & CNSS',
+      modePaiement,
+      numeroPiece: `PAIE-${mois}-SOC`,
+      libelle: `Cotisations CNSS (sal. + emp.) et ITS — ${getMonthLabelFR(mois)}`,
+      montant: totalChargesPayees,
+      tiersId: '',
+      tiersNom: 'CNSS & Administration fiscale',
+      factureId: '',
+      paieMoisRef: mois,
+      compteContrepartie: '431000',
+      ecritureComptaId: paiementNetId,
+      creeParNom: actor.nom,
+      modifieParNom: actor.nom,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  for (const b of bulletins) {
+    batch.update(doc(db, 'entreprises', entrepriseId, 'paies', b.id), {
+      paye: true,
+      datePaiement: today,
+      ecriturePaiementId: paiementNetId,
+      modePaiementReel: modePaiement,
+      updatedAt: now,
+    });
+  }
+
+  addAuditToBatch(batch, {
+    entrepriseId,
+    acteurUid: actor.uid,
+    acteurNom: actor.nom,
+    acteurRole: actor.role,
+    action: 'CREATION',
+    module: 'Caisse & Paie',
+    cibleId: paiementNetId || ecritureNetId,
+    cibleLabel: `Paiement paie ${getMonthLabelFR(mois)} (${modePaiement})`,
+    details: `${bulletins.length} bulletins · Nets : ${totalNet} FCFA · Charges : ${totalChargesPayees} FCFA`,
+    avant: 'Validée (en attente de paiement)',
+    apres: `Payée via ${modePaiement} (${numeroPiece || '—'})`,
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `entreprises/${entrepriseId}/ecritures`);
+  }
+
+  return { count: bulletins.length, totalNet, totalChargesPayees, numeroPiecePaiement: numeroPiece };
+}
+
 export async function comptabiliserPaieDuMois(params: {
   entrepriseId: string;
   actor: UtilisateurEntreprise;
   mois: string;
 }): Promise<{ count: number; totalNet: number; totalCharges: number; numeroPiecePaie: string }> {
   const { entrepriseId, actor, mois } = params;
+  const paieAccess = ROLE_PERMISSIONS[actor.role].paie;
+  if (paieAccess !== 'write' && paieAccess !== 'accountant') {
+    throw new Error('Action refusée : la comptabilisation de la paie est réservée à l’Administrateur ou au Comptable.');
+  }
   const today = getTodayISO();
 
   const [paiesAll, ecrituresAll, context] = await Promise.all([
@@ -1196,6 +1521,15 @@ export async function comptabiliserPaieDuMois(params: {
   const exercice = resolveOpenExerciceForDate(context.exercices, today);
   const totalNet = bulletins.reduce((s, b) => s + b.netAPayer, 0);
   const totalCharges = bulletins.reduce((s, b) => s + b.cnssSalarie + b.cnssEmployeur + b.irpp, 0);
+
+  // Contrôle bloquant avant décaissement de la paie (Virement -> compte 521100)
+  assertSufficientTreasuryForBatchOutflow({
+    ecrituresCaisse: ecrituresAll,
+    ecrituresPartieDouble: context.ecritures,
+    mode: 'Virement',
+    montantTotal: totalNet + totalCharges,
+  });
+
   const now = serverTimestamp();
 
   const ecritureNetId = generateSafeId('ecr');
@@ -1234,7 +1568,7 @@ export async function comptabiliserPaieDuMois(params: {
       tiersNom: 'Personnel salarié',
       factureId: '',
       paieMoisRef: mois,
-      compteContrepartie: '422000',
+      compteContrepartie: '421000',
       ecritureComptaId: constatationId,
       creeParNom: actor.nom,
       modifieParNom: actor.nom,
@@ -1253,7 +1587,7 @@ export async function comptabiliserPaieDuMois(params: {
       categorie: 'Impôts & CNSS',
       modePaiement: 'Virement',
       numeroPiece: `PAIE-${mois}-SOC`,
-      libelle: `Cotisations CNSS (sal. + emp.) et IRPP — ${getMonthLabelFR(mois)}`,
+      libelle: `Cotisations CNSS (sal. + emp.) et ITS — ${getMonthLabelFR(mois)}`,
       montant: totalCharges,
       tiersId: '',
       tiersNom: 'CNSS & Administration fiscale',
@@ -1273,6 +1607,10 @@ export async function comptabiliserPaieDuMois(params: {
       comptabilise: true,
       ecritureId: constatationId,
       dateComptabilisation: today,
+      paye: true,
+      datePaiement: today,
+      ecriturePaiementId: constatationId,
+      modePaiementReel: 'Virement',
       updatedAt: now,
     });
   }

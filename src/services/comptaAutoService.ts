@@ -46,7 +46,7 @@ export interface ComptaAutoContext {
   ecritures: EcriturePartieDouble[];
 }
 
-function nextNumeroPieceInList(
+export function nextNumeroPieceInList(
   journalCode: string,
   exerciceCode: string,
   ecritures: EcriturePartieDouble[]
@@ -575,6 +575,7 @@ export function buildCaisseOrPaiementDoubleEntryInput(params: {
   numeroPiece: string;
   libelle: string;
   montant: number;
+  tauxTva?: number;
   tiers?: Tiers | null;
   compteContrepartie?: string;
   comptesMap: Map<string, CompteComptable>;
@@ -618,52 +619,137 @@ export function buildCaisseOrPaiementDoubleEntryInput(params: {
   const tiersId = tiers?.id || '';
   const tiersNom = tiers?.nom || '';
 
-  const lignes: LigneEcriturePartieDouble[] =
-    type === 'Entrée'
-      ? [
-          {
-            ordre: 1,
-            compteNumero: treso.compteNumero,
-            compteIntitule: tresoIntitule,
-            tiersId,
-            tiersNom,
-            libelle: `Encaissement (${modePaiement}) — ${libelle}`,
-            debit: amount,
-            credit: 0,
-          },
-          {
-            ordre: 2,
-            compteNumero: cpNum,
-            compteIntitule: cpIntitule,
-            tiersId,
-            tiersNom,
-            libelle: tiers ? `Règlement client ${tiers.nom}` : libelle,
-            debit: 0,
-            credit: amount,
-          },
-        ]
-      : [
-          {
-            ordre: 1,
-            compteNumero: cpNum,
-            compteIntitule: cpIntitule,
-            tiersId,
-            tiersNom,
-            libelle: tiers ? `Règlement fournisseur ${tiers.nom}` : libelle,
-            debit: amount,
-            credit: 0,
-          },
-          {
-            ordre: 2,
-            compteNumero: treso.compteNumero,
-            compteIntitule: tresoIntitule,
-            tiersId,
-            tiersNom,
-            libelle: `Décaissement (${modePaiement}) — ${libelle}`,
-            debit: 0,
-            credit: amount,
-          },
-        ];
+  // Ventilation TVA uniquement pour les ventes/achats comptants sans tiers (sinon règlement pur 411/401 sans double CA)
+  const isVenteOuAchatDirect =
+    !tiers && (cpNum.startsWith('70') || cpNum.startsWith('60') || cpNum.startsWith('61') || cpNum.startsWith('62'));
+  const tvaInfo = isVenteOuAchatDirect ? resolveTvaFromTTC(amount, params.tauxTva) : { tauxTva: 0, montantHT: amount, montantTVA: 0, montantTTC: amount };
+
+  let lignes: LigneEcriturePartieDouble[];
+  if (type === 'Entrée') {
+    if (tvaInfo.montantTVA > 0 && cpNum.startsWith('7')) {
+      const prodInfo = COMPTES_IMPUTATION_VENTE.find((c) => c.numero === cpNum);
+      const tvaCompte = prodInfo?.tvaCompte || (cpNum.startsWith('706') ? '443200' : '443100');
+      const tvaIntitule =
+        comptesMap.get(tvaCompte)?.intitule ||
+        (tvaCompte === '443200'
+          ? 'État, TVA facturée sur prestations de services'
+          : 'État, TVA facturée sur ventes de biens (18 %)');
+      lignes = [
+        {
+          ordre: 1,
+          compteNumero: treso.compteNumero,
+          compteIntitule: tresoIntitule,
+          tiersId,
+          tiersNom,
+          libelle: `Encaissement TTC (${modePaiement}) — ${libelle}`,
+          debit: tvaInfo.montantTTC,
+          credit: 0,
+        },
+        {
+          ordre: 2,
+          compteNumero: cpNum,
+          compteIntitule: cpIntitule,
+          tiersId,
+          tiersNom,
+          libelle: `${libelle} (HT)`,
+          debit: 0,
+          credit: tvaInfo.montantHT,
+        },
+        {
+          ordre: 3,
+          compteNumero: tvaCompte,
+          compteIntitule: tvaIntitule,
+          tiersId,
+          tiersNom,
+          libelle: `TVA collectée ${tvaInfo.tauxTva} % — ${libelle}`,
+          debit: 0,
+          credit: tvaInfo.montantTVA,
+        },
+      ];
+    } else {
+      lignes = [
+        {
+          ordre: 1,
+          compteNumero: treso.compteNumero,
+          compteIntitule: tresoIntitule,
+          tiersId,
+          tiersNom,
+          libelle: `Encaissement (${modePaiement}) — ${libelle}`,
+          debit: amount,
+          credit: 0,
+        },
+        {
+          ordre: 2,
+          compteNumero: cpNum,
+          compteIntitule: cpIntitule,
+          tiersId,
+          tiersNom,
+          libelle: tiers ? `Règlement client ${tiers.nom}` : libelle,
+          debit: 0,
+          credit: amount,
+        },
+      ];
+    }
+  } else if (tvaInfo.montantTVA > 0 && cpNum.startsWith('6')) {
+    const achatInfo = COMPTES_IMPUTATION_ACHAT.find((c) => c.numero === cpNum);
+    const tvaCompte = achatInfo?.tvaCompte || '445200';
+    const tvaIntitule = comptesMap.get(tvaCompte)?.intitule || 'État, TVA récupérable sur achats';
+    lignes = [
+      {
+        ordre: 1,
+        compteNumero: cpNum,
+        compteIntitule: cpIntitule,
+        tiersId,
+        tiersNom,
+        libelle: `${libelle} (HT)`,
+        debit: tvaInfo.montantHT,
+        credit: 0,
+      },
+      {
+        ordre: 2,
+        compteNumero: tvaCompte,
+        compteIntitule: tvaIntitule,
+        tiersId,
+        tiersNom,
+        libelle: `TVA déductible ${tvaInfo.tauxTva} % — ${libelle}`,
+        debit: tvaInfo.montantTVA,
+        credit: 0,
+      },
+      {
+        ordre: 3,
+        compteNumero: treso.compteNumero,
+        compteIntitule: tresoIntitule,
+        tiersId,
+        tiersNom,
+        libelle: `Décaissement TTC (${modePaiement}) — ${libelle}`,
+        debit: 0,
+        credit: tvaInfo.montantTTC,
+      },
+    ];
+  } else {
+    lignes = [
+      {
+        ordre: 1,
+        compteNumero: cpNum,
+        compteIntitule: cpIntitule,
+        tiersId,
+        tiersNom,
+        libelle: tiers ? `Règlement fournisseur ${tiers.nom}` : libelle,
+        debit: amount,
+        credit: 0,
+      },
+      {
+        ordre: 2,
+        compteNumero: treso.compteNumero,
+        compteIntitule: tresoIntitule,
+        tiersId,
+        tiersNom,
+        libelle: `Décaissement (${modePaiement}) — ${libelle}`,
+        debit: 0,
+        credit: amount,
+      },
+    ];
+  }
 
   return {
     journalCode: treso.journalCode,
@@ -675,31 +761,20 @@ export function buildCaisseOrPaiementDoubleEntryInput(params: {
   };
 }
 
-export function appendPaieDoubleEntriesToBatch(params: {
-  batch: WriteBatch;
-  entrepriseId: string;
-  actor: UtilisateurEntreprise;
-  context: ComptaAutoContext;
-  exercice: ExerciceComptable;
-  mois: string;
-  dateOperation: string;
-  bulletins: BulletinPaie[];
-  ecritureNetId: string;
-  ecritureChgId: string;
-}): { constatationId: string } {
-  const { batch, entrepriseId, actor, context, exercice, mois, dateOperation, bulletins } = params;
-  const moisLabel = getMonthLabelFR(mois);
-
+export function buildPaieValidationLignes(
+  bulletins: BulletinPaie[],
+  moisLabel: string,
+  comptesMap: Map<string, CompteComptable>
+): LigneEcriturePartieDouble[] {
   const totalBrut = bulletins.reduce((s, b) => s + b.salaireBrut, 0);
   const totalNet = bulletins.reduce((s, b) => s + b.netAPayer, 0);
   const totalCnssSal = bulletins.reduce((s, b) => s + b.cnssSalarie, 0);
   const totalCnssEmp = bulletins.reduce((s, b) => s + b.cnssEmployeur, 0);
-  const totalIrpp = bulletins.reduce((s, b) => s + b.irpp, 0);
+  const totalIts = bulletins.reduce((s, b) => s + b.irpp, 0);
   const totalAutresRetenues = bulletins.reduce((s, b) => s + (b.autresRetenues || 0), 0);
 
-  const label = (num: string, fallback: string) => context.comptesMap.get(num)?.intitule || fallback;
+  const label = (num: string, fallback: string) => comptesMap.get(num)?.intitule || fallback;
 
-  // 1) Constatation des charges de personnel & dettes sociales/fiscales (Journal PAIE)
   const lignesPaie: LigneEcriturePartieDouble[] = [
     {
       ordre: 1,
@@ -727,8 +802,8 @@ export function appendPaieDoubleEntriesToBatch(params: {
   if (totalNet > 0) {
     lignesPaie.push({
       ordre: lignesPaie.length + 1,
-      compteNumero: '422000',
-      compteIntitule: label('422000', 'Personnel, rémunérations dues'),
+      compteNumero: '421000',
+      compteIntitule: label('421000', 'Personnel, rémunérations dues (421)'),
       tiersId: '',
       tiersNom: 'Personnel salarié',
       libelle: `Salaires nets à payer — ${moisLabel}`,
@@ -749,16 +824,16 @@ export function appendPaieDoubleEntriesToBatch(params: {
       credit: totalCnss,
     });
   }
-  if (totalIrpp > 0) {
+  if (totalIts > 0) {
     lignesPaie.push({
       ordre: lignesPaie.length + 1,
       compteNumero: '447200',
-      compteIntitule: label('447200', 'État, impôts sur salaires (IRPP / ITS retenu)'),
+      compteIntitule: label('447200', 'État, impôts sur salaires (ITS / IRPP retenu)'),
       tiersId: '',
       tiersNom: 'Administration fiscale',
-      libelle: `IRPP retenu à la source — ${moisLabel}`,
+      libelle: `ITS retenu à la source — ${moisLabel}`,
       debit: 0,
-      credit: totalIrpp,
+      credit: totalIts,
     });
   }
   if (totalAutresRetenues > 0) {
@@ -774,14 +849,66 @@ export function appendPaieDoubleEntriesToBatch(params: {
     });
   }
 
-  // Ajustement anti-clamp si netAPayer avait été plafonné à 0 sur un bulletin exceptionnel
   const sumD = lignesPaie.reduce((s, l) => s + l.debit, 0);
   const sumC = lignesPaie.reduce((s, l) => s + l.credit, 0);
   if (sumD !== sumC) {
     throw new Error(
-      `Écart d’arrondi détecté sur les bulletins de ${moisLabel} (${formatFCFA(sumD)} ≠ ${formatFCFA(sumC)}). Vérifiez les retenues avant comptabilisation.`
+      `Écart d’arrondi détecté sur les bulletins de ${moisLabel} (${formatFCFA(sumD)} ≠ ${formatFCFA(sumC)}). Vérifiez les retenues avant validation.`
     );
   }
+  return lignesPaie;
+}
+
+export function buildPaiePaiementLignes(params: {
+  totalNet: number;
+  modePaiement: string;
+  moisLabel: string;
+  comptesMap: Map<string, CompteComptable>;
+}): { journalCode: string; compteTresorerie: string; lignes: LigneEcriturePartieDouble[] } {
+  const { totalNet, modePaiement, moisLabel, comptesMap } = params;
+  const treso = resolveTresorerieMapping(modePaiement);
+  const label = (num: string, fallback: string) => comptesMap.get(num)?.intitule || fallback;
+  return {
+    journalCode: treso.journalCode,
+    compteTresorerie: treso.compteNumero,
+    lignes: [
+      {
+        ordre: 1,
+        compteNumero: '421000',
+        compteIntitule: label('421000', 'Personnel, rémunérations dues (421)'),
+        tiersId: '',
+        tiersNom: 'Personnel salarié',
+        libelle: `Règlement nets à payer — ${moisLabel}`,
+        debit: totalNet,
+        credit: 0,
+      },
+      {
+        ordre: 2,
+        compteNumero: treso.compteNumero,
+        compteIntitule: label(treso.compteNumero, treso.compteIntitule),
+        tiersId: '',
+        tiersNom: '',
+        libelle: `Décaissement (${modePaiement}) salaires nets — ${moisLabel}`,
+        debit: 0,
+        credit: totalNet,
+      },
+    ],
+  };
+}
+
+export function appendPaieValidationEntryToBatch(params: {
+  batch: WriteBatch;
+  entrepriseId: string;
+  actor: UtilisateurEntreprise;
+  context: ComptaAutoContext;
+  exercice: ExerciceComptable;
+  mois: string;
+  dateOperation: string;
+  bulletins: BulletinPaie[];
+}): { constatationId: string; numeroPiece: string } {
+  const { batch, entrepriseId, actor, context, exercice, mois, dateOperation, bulletins } = params;
+  const moisLabel = getMonthLabelFR(mois);
+  const lignesPaie = buildPaieValidationLignes(bulletins, moisLabel, context.comptesMap);
 
   const constatation = appendAutoEcritureToBatch({
     batch,
@@ -791,55 +918,78 @@ export function appendPaieDoubleEntriesToBatch(params: {
     exercice,
     journalCode: 'PAIE',
     dateEcriture: dateOperation,
-    libelle: `Livre de paie ${moisLabel} — Constatation salaires et charges`,
+    libelle: `Validation paie ${moisLabel} — Constatation salaires et charges (661/664 → 421/431/447)`,
     referenceExterne: `PAIE-${mois}`,
     lignes: lignesPaie,
     origine: 'PAIE',
     sourceRefId: `paie_${mois}`,
   });
 
-  // 2) Règlement des salaires nets par banque (Journal BQ)
+  return { constatationId: constatation.id, numeroPiece: constatation.numeroPiece };
+}
+
+export function appendPaiePaiementEntryToBatch(params: {
+  batch: WriteBatch;
+  entrepriseId: string;
+  actor: UtilisateurEntreprise;
+  context: ComptaAutoContext;
+  exercice: ExerciceComptable;
+  mois: string;
+  dateOperation: string;
+  modePaiement: string;
+  totalNet: number;
+  totalCnss?: number;
+  totalIts?: number;
+  ecritureNetId: string;
+  ecritureChgId?: string;
+}): { paiementNetId: string; numeroPiece: string } {
+  const {
+    batch,
+    entrepriseId,
+    actor,
+    context,
+    exercice,
+    mois,
+    dateOperation,
+    modePaiement,
+    totalNet,
+    totalCnss = 0,
+    totalIts = 0,
+  } = params;
+  const moisLabel = getMonthLabelFR(mois);
+  const label = (num: string, fallback: string) => context.comptesMap.get(num)?.intitule || fallback;
+  const treso = resolveTresorerieMapping(modePaiement);
+
+  let paiementNetId = '';
+  let numeroPiece = '';
+
   if (totalNet > 0) {
-    appendAutoEcritureToBatch({
+    const paySpec = buildPaiePaiementLignes({
+      totalNet,
+      modePaiement,
+      moisLabel,
+      comptesMap: context.comptesMap,
+    });
+    const payEntry = appendAutoEcritureToBatch({
       batch,
       entrepriseId,
       actor,
       context,
       exercice,
-      journalCode: 'BQ',
+      journalCode: paySpec.journalCode,
       dateEcriture: dateOperation,
-      libelle: `Virement salaires nets — ${moisLabel}`,
+      libelle: `Paiement salaires nets (${modePaiement}) — ${moisLabel}`,
       referenceExterne: `PAIE-${mois}-NET`,
-      lignes: [
-        {
-          ordre: 1,
-          compteNumero: '422000',
-          compteIntitule: label('422000', 'Personnel, rémunérations dues'),
-          tiersId: '',
-          tiersNom: 'Personnel salarié',
-          libelle: `Règlement nets à payer — ${moisLabel}`,
-          debit: totalNet,
-          credit: 0,
-        },
-        {
-          ordre: 2,
-          compteNumero: '521100',
-          compteIntitule: label('521100', 'Banque locale principale (FCFA)'),
-          tiersId: '',
-          tiersNom: '',
-          libelle: `Décaissement banque salaires nets — ${moisLabel}`,
-          debit: 0,
-          credit: totalNet,
-        },
-      ],
+      lignes: paySpec.lignes,
       origine: 'PAIE',
       sourceRefId: params.ecritureNetId,
     });
+    paiementNetId = payEntry.id;
+    numeroPiece = payEntry.numeroPiece;
   }
 
-  // 3) Règlement CNSS + IRPP par banque (Journal BQ)
-  const totalCharges = totalCnss + totalIrpp;
-  if (totalCharges > 0) {
+  const totalCharges = totalCnss + totalIts;
+  if (totalCharges > 0 && params.ecritureChgId) {
     const lignesChg: LigneEcriturePartieDouble[] = [];
     if (totalCnss > 0) {
       lignesChg.push({
@@ -853,25 +1003,25 @@ export function appendPaieDoubleEntriesToBatch(params: {
         credit: 0,
       });
     }
-    if (totalIrpp > 0) {
+    if (totalIts > 0) {
       lignesChg.push({
         ordre: lignesChg.length + 1,
         compteNumero: '447200',
-        compteIntitule: label('447200', 'État, impôts sur salaires (IRPP / ITS retenu)'),
+        compteIntitule: label('447200', 'État, impôts sur salaires (ITS / IRPP retenu)'),
         tiersId: '',
         tiersNom: 'Administration fiscale',
-        libelle: `Reversement IRPP — ${moisLabel}`,
-        debit: totalIrpp,
+        libelle: `Reversement ITS — ${moisLabel}`,
+        debit: totalIts,
         credit: 0,
       });
     }
     lignesChg.push({
       ordre: lignesChg.length + 1,
-      compteNumero: '521100',
-      compteIntitule: label('521100', 'Banque locale principale (FCFA)'),
+      compteNumero: treso.compteNumero,
+      compteIntitule: label(treso.compteNumero, treso.compteIntitule),
       tiersId: '',
       tiersNom: '',
-      libelle: `Décaissement banque charges sociales & fiscales — ${moisLabel}`,
+      libelle: `Décaissement (${modePaiement}) charges sociales & fiscales — ${moisLabel}`,
       debit: 0,
       credit: totalCharges,
     });
@@ -882,9 +1032,9 @@ export function appendPaieDoubleEntriesToBatch(params: {
       actor,
       context,
       exercice,
-      journalCode: 'BQ',
+      journalCode: treso.journalCode,
       dateEcriture: dateOperation,
-      libelle: `Règlement CNSS & IRPP — ${moisLabel}`,
+      libelle: `Règlement CNSS & ITS (${modePaiement}) — ${moisLabel}`,
       referenceExterne: `PAIE-${mois}-SOC`,
       lignes: lignesChg,
       origine: 'PAIE',
@@ -892,7 +1042,54 @@ export function appendPaieDoubleEntriesToBatch(params: {
     });
   }
 
-  return { constatationId: constatation.id };
+  return { paiementNetId, numeroPiece };
+}
+
+export function appendPaieDoubleEntriesToBatch(params: {
+  batch: WriteBatch;
+  entrepriseId: string;
+  actor: UtilisateurEntreprise;
+  context: ComptaAutoContext;
+  exercice: ExerciceComptable;
+  mois: string;
+  dateOperation: string;
+  bulletins: BulletinPaie[];
+  ecritureNetId: string;
+  ecritureChgId: string;
+  modePaiement?: string;
+}): { constatationId: string } {
+  const { constatationId } = appendPaieValidationEntryToBatch({
+    batch: params.batch,
+    entrepriseId: params.entrepriseId,
+    actor: params.actor,
+    context: params.context,
+    exercice: params.exercice,
+    mois: params.mois,
+    dateOperation: params.dateOperation,
+    bulletins: params.bulletins,
+  });
+
+  const totalNet = params.bulletins.reduce((s, b) => s + b.netAPayer, 0);
+  const totalCnss = params.bulletins.reduce((s, b) => s + b.cnssSalarie + b.cnssEmployeur, 0);
+  const totalIts = params.bulletins.reduce((s, b) => s + b.irpp, 0);
+
+  appendPaiePaiementEntryToBatch({
+    batch: params.batch,
+    entrepriseId: params.entrepriseId,
+    actor: params.actor,
+    context: params.context,
+    exercice: params.exercice,
+    mois: params.mois,
+    dateOperation: params.dateOperation,
+    modePaiement: params.modePaiement || 'Virement',
+    totalNet,
+    totalCnss,
+    totalIts,
+    ecritureNetId: params.ecritureNetId,
+    ecritureChgId: params.ecritureChgId,
+  });
+
+  return { constatationId };
 }
 
 export interface RattrapageComptaReport {

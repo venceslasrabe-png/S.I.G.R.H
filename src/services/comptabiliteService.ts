@@ -20,6 +20,7 @@ import {
   SYSCOHADA_DEFAULT_COMPTES,
   validateCompteNumero,
 } from '../lib/syscohadaPlanComptable';
+import { assertSufficientTreasuryForDoubleEntry } from '../lib/tresorerieGuard';
 import {
   CompteComptable,
   EcriturePartieDouble,
@@ -217,6 +218,9 @@ export async function setExerciceCourant(params: {
   allExercices: ExerciceComptable[];
 }): Promise<void> {
   const { entrepriseId, actor, exercice, allExercices } = params;
+  if (!getComptaCapabilities(actor.role).canManagePlanJournaux) {
+    throw new Error('Action réservée à l’Administrateur ou au Chef Comptable.');
+  }
   const now = serverTimestamp();
   const batch = writeBatch(db);
 
@@ -298,6 +302,8 @@ export async function toggleClotureExercice(params: {
     module: 'Comptabilité SYSCOHADA',
     cibleId: exercice.id,
     cibleLabel: `${nextStatut === 'Clôturé' ? 'Clôture' : 'Réouverture'} exercice ${exercice.code}`,
+    avant: `Statut : ${exercice.statut}`,
+    apres: `Statut : ${nextStatut}`,
   });
 
   try {
@@ -436,10 +442,29 @@ export async function deleteCompteComptable(params: {
   ecritures: EcriturePartieDouble[];
 }): Promise<void> {
   const { entrepriseId, actor, compte, ecritures } = params;
+  if (!getComptaCapabilities(actor.role).canManagePlanJournaux) {
+    throw new Error('Action réservée à l’Administrateur ou au Chef Comptable.');
+  }
   if (compte.estSysteme) {
     throw new Error(`Le compte système ${compte.numero} ne peut pas être supprimé. Vous pouvez le passer en statut Inactif.`);
   }
-  const used = ecritures.some((e) => e.lignes.some((l) => l.compteNumero === compte.numero));
+
+  // Vérification fraîche côté Firestore + mémoire pour interdire la suppression d'un compte déjà mouvementé
+  let allEcritures = ecritures;
+  try {
+    const freshSnap = await getDocs(
+      query(
+        collection(db, 'entreprises', entrepriseId, 'ecritures_comptables'),
+        where('entrepriseId', '==', entrepriseId),
+        limit(1000)
+      )
+    );
+    allEcritures = freshSnap.docs.map((d) => d.data() as EcriturePartieDouble);
+  } catch {
+    // Fallback sur la liste locale si hors ligne
+  }
+
+  const used = allEcritures.some((e) => (e.lignes || []).some((l) => l.compteNumero === compte.numero));
   if (used) {
     throw new Error(
       `Suppression interdite : le compte ${compte.numero} est déjà mouvementé dans une écriture comptable. Passez-le en statut Inactif.`
@@ -457,6 +482,8 @@ export async function deleteCompteComptable(params: {
     module: 'Plan Comptable SYSCOHADA',
     cibleId: compte.id,
     cibleLabel: `${compte.numero} — ${compte.intitule}`,
+    avant: `${compte.numero} — ${compte.intitule} (${compte.statut})`,
+    apres: 'Supprimé',
   });
 
   try {
@@ -731,6 +758,22 @@ export async function saveEcriturePartieDouble(params: {
   const today = getTodayISO();
   const valider = params.statutTarget === 'Validée';
 
+  if (valider) {
+    const freshSnap = await getDocs(
+      query(
+        collection(db, 'entreprises', entrepriseId, 'ecritures_comptables'),
+        where('entrepriseId', '==', entrepriseId),
+        limit(1000)
+      )
+    );
+    const freshEcritures = freshSnap.docs.map((d) => d.data() as EcriturePartieDouble);
+    assertSufficientTreasuryForDoubleEntry({
+      existingEcritures: freshEcritures,
+      lignes,
+      excludeIds: existingDoc ? [existingDoc.id] : [],
+    });
+  }
+
   const payload = {
     id,
     entrepriseId,
@@ -786,6 +829,10 @@ export async function saveEcriturePartieDouble(params: {
     cibleId: id,
     cibleLabel: `${numeroPiece} — ${libelle}`,
     details: `${params.statutTarget} · Débit/Crédit : ${formatFCFA(totalDebit)} (${lignes.length} lignes)`,
+    avant: existingDoc
+      ? `${existingDoc.statut} · ${formatFCFA(existingDoc.totalDebit)} (${existingDoc.lignes.length} lignes)`
+      : '',
+    apres: `${params.statutTarget} · ${formatFCFA(totalDebit)} (${lignes.length} lignes)`,
   });
 
   try {
@@ -820,6 +867,20 @@ export async function validerEcriturePartieDouble(params: {
 
   assertBalancedDoubleEntry(ecriture.lignes);
 
+  const freshSnap = await getDocs(
+    query(
+      collection(db, 'entreprises', entrepriseId, 'ecritures_comptables'),
+      where('entrepriseId', '==', entrepriseId),
+      limit(1000)
+    )
+  );
+  const freshEcritures = freshSnap.docs.map((d) => d.data() as EcriturePartieDouble);
+  assertSufficientTreasuryForDoubleEntry({
+    existingEcritures: freshEcritures,
+    lignes: ecriture.lignes,
+    excludeIds: [ecriture.id],
+  });
+
   const now = serverTimestamp();
   const batch = writeBatch(db);
   batch.update(doc(db, 'entreprises', entrepriseId, 'ecritures_comptables', ecriture.id), {
@@ -842,6 +903,8 @@ export async function validerEcriturePartieDouble(params: {
     cibleId: ecriture.id,
     cibleLabel: `Validation ${ecriture.numeroPiece}`,
     details: `Écriture rendue immuable (${formatFCFA(ecriture.totalDebit)}).`,
+    avant: `Statut : Brouillon · ${formatFCFA(ecriture.totalDebit)}`,
+    apres: `Statut : Validée (immuable) · ${formatFCFA(ecriture.totalDebit)}`,
   });
 
   try {
@@ -861,6 +924,9 @@ export async function deleteBrouillonPartieDouble(params: {
   ecriture: EcriturePartieDouble;
 }): Promise<void> {
   const { entrepriseId, actor, ecriture } = params;
+  if (!getComptaCapabilities(actor.role).canDraft) {
+    throw new Error('Action refusée : votre rôle est en lecture seule.');
+  }
   if (ecriture.statut !== 'Brouillon') {
     throw new Error(
       `Suppression interdite : l’écriture ${ecriture.numeroPiece} est validée et immuable. Utilisez la fonction « Extourner ».`
@@ -934,6 +1000,19 @@ export async function extournerEcriturePartieDouble(params: {
   const extourneLignesRaw = buildExtourneLignes(ecritureOrigine.lignes, ecritureOrigine.numeroPiece);
   const { lignes, totalDebit, totalCredit } = assertBalancedDoubleEntry(extourneLignesRaw);
 
+  const freshSnap = await getDocs(
+    query(
+      collection(db, 'entreprises', entrepriseId, 'ecritures_comptables'),
+      where('entrepriseId', '==', entrepriseId),
+      limit(1000)
+    )
+  );
+  const freshEcritures = freshSnap.docs.map((d) => d.data() as EcriturePartieDouble);
+  assertSufficientTreasuryForDoubleEntry({
+    existingEcritures: freshEcritures,
+    lignes,
+  });
+
   const extourneId = generateSafeId('ext');
   const extournePiece = generateNextNumeroPiece(
     ecritureOrigine.journalCode,
@@ -1001,6 +1080,8 @@ export async function extournerEcriturePartieDouble(params: {
     cibleId: ecritureOrigine.id,
     cibleLabel: `Extourne ${ecritureOrigine.numeroPiece} → ${extournePiece}`,
     details: `Motif : ${motif} · Montant contre-passé : ${formatFCFA(totalDebit)}`,
+    avant: `${ecritureOrigine.numeroPiece} active (${formatFCFA(ecritureOrigine.totalDebit)})`,
+    apres: `Extournée par ${extournePiece} (${formatFCFA(totalDebit)})`,
   });
 
   try {
@@ -1035,6 +1116,9 @@ export async function initOrMigrateComptabiliteSYSCOHADA(params: {
   actor: UtilisateurEntreprise;
 }): Promise<MigrationPhase1Report> {
   const { entrepriseId, actor } = params;
+  if (!getComptaCapabilities(actor.role).canManagePlanJournaux) {
+    throw new Error('Action réservée à l’Administrateur ou au Chef Comptable.');
+  }
 
   const [exercices, comptes, journaux, tiersList] = await Promise.all([
     listExercices(entrepriseId),
@@ -1232,6 +1316,9 @@ export async function seedDemoComptabilitePhase1(params: {
   existingEcritures: EcriturePartieDouble[];
 }): Promise<number> {
   const { entrepriseId, actor, exercice, journaux, existingEcritures } = params;
+  if (!getComptaCapabilities(actor.role).canValidate) {
+    throw new Error('Action réservée à l’Administrateur ou au Chef Comptable.');
+  }
 
   if (exercice.statut !== 'Ouvert') {
     throw new Error(`Impossible de charger des écritures de démo sur l’exercice clôturé ${exercice.code}.`);

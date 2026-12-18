@@ -30,7 +30,7 @@ service cloud.firestore {
     }
 
     function isValidRole(role) {
-      return role in ['admin', 'comptable', 'aide_comptable', 'auditeur', 'rh', 'dg', 'dt', 'guerite'];
+      return role in ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'rh', 'dg', 'dt', 'guerite'];
     }
 
     function isOptString(data, field, maxLen) {
@@ -96,7 +96,8 @@ service cloud.firestore {
         ])
         && p.keys().hasOnly([
           'heureArriveeAttendue', 'toleranceRetardMin', 'heureFermetureSite',
-          'cnssSalariePct', 'cnssEmployeurPct', 'plafondCnss', 'abattementIrppPct', 'baremeIrpp'
+          'cnssSalariePct', 'cnssEmployeurPct', 'plafondCnss', 'abattementIrppPct',
+          'modeCalculIts', 'baremeIrpp'
         ])
         && p.heureArriveeAttendue is string && p.heureArriveeAttendue.size() == 5
         && p.toleranceRetardMin is number && p.toleranceRetardMin >= 0 && p.toleranceRetardMin <= 180
@@ -105,6 +106,7 @@ service cloud.firestore {
         && p.cnssEmployeurPct is number && p.cnssEmployeurPct >= 0 && p.cnssEmployeurPct <= 60
         && p.plafondCnss is number && p.plafondCnss >= 0 && p.plafondCnss <= 100000000
         && p.abattementIrppPct is number && p.abattementIrppPct >= 0 && p.abattementIrppPct <= 80
+        && (!('modeCalculIts' in p) || p.modeCalculIts in ['annuel_par_part', 'mensuel'])
         && p.baremeIrpp is list && p.baremeIrpp.size() >= 1 && p.baremeIrpp.size() <= 10
         && p.baremeIrpp[0] is map;
     }
@@ -140,7 +142,7 @@ service cloud.firestore {
 
     function isValidAudit(data, auditId, entrepriseId) {
       return data.keys().hasAll(['id', 'entrepriseId', 'acteurUid', 'acteurNom', 'acteurRole', 'action', 'module', 'cibleId', 'cibleLabel', 'createdAt'])
-        && data.keys().hasOnly(['id', 'entrepriseId', 'acteurUid', 'acteurNom', 'acteurRole', 'action', 'module', 'cibleId', 'cibleLabel', 'details', 'createdAt'])
+        && data.keys().hasOnly(['id', 'entrepriseId', 'acteurUid', 'acteurNom', 'acteurRole', 'action', 'module', 'cibleId', 'cibleLabel', 'details', 'avant', 'apres', 'createdAt'])
         && isValidId(data.id) && data.id == auditId
         && isValidId(data.entrepriseId) && data.entrepriseId == entrepriseId
         && isValidId(data.acteurUid) && data.acteurUid == request.auth.uid
@@ -151,6 +153,8 @@ service cloud.firestore {
         && data.cibleId is string && data.cibleId.size() >= 1 && data.cibleId.size() <= 128
         && data.cibleLabel is string && data.cibleLabel.size() >= 1 && data.cibleLabel.size() <= 200
         && isOptString(data, 'details', 500)
+        && isOptString(data, 'avant', 500)
+        && isOptString(data, 'apres', 500)
         && data.createdAt == request.time;
     }
 
@@ -161,7 +165,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'entrepriseId', 'matricule', 'nom', 'prenoms', 'sexe',
-          'dateNaissance', 'lieuNaissance', 'nationalite', 'situationMatrimoniale', 'nombreEnfants',
+          'dateNaissance', 'lieuNaissance', 'nationalite', 'situationMatrimoniale', 'nombreEnfants', 'nombreParts',
           'poste', 'departement', 'typeContrat', 'dateEmbauche', 'dateFinContrat', 'statut',
           'telephone', 'email', 'adresse', 'numeroCnss', 'personneContactUrgence', 'photoDataUrl',
           'createdAt', 'updatedAt'
@@ -177,6 +181,7 @@ service cloud.firestore {
         && isOptString(data, 'nationalite', 80)
         && (!('situationMatrimoniale' in data) || data.situationMatrimoniale in ['Célibataire', 'Marié(e)', 'Divorcé(e)', 'Veuf(ve)'])
         && (!('nombreEnfants' in data) || (data.nombreEnfants is number && data.nombreEnfants >= 0 && data.nombreEnfants <= 30))
+        && (!('nombreParts' in data) || (data.nombreParts is number && data.nombreParts >= 1 && data.nombreParts <= 20))
         && data.poste is string && data.poste.size() >= 2 && data.poste.size() <= 120
         && data.departement is string && data.departement.size() >= 2 && data.departement.size() <= 100
         && data.typeContrat in ['CDI', 'CDD', 'Stage', 'Prestation', 'Journalier']
@@ -454,15 +459,15 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // 4.2 Journal d'audit immuable (Lecture Admin et Auditeur, écriture par membres actifs)
+      // 4.2 Journal d'audit immuable (Lecture Admin, Auditeur et Lecteur, écriture par membres actifs hors lecteur)
       match /audit/{auditId} {
         allow get: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(auditId)
-          && hasRole(entrepriseId, ['admin', 'auditeur']);
+          && hasRole(entrepriseId, ['admin', 'auditeur', 'lecteur']);
 
         allow list: if isSignedIn()
-          && hasRole(entrepriseId, ['admin', 'auditeur'])
+          && hasRole(entrepriseId, ['admin', 'auditeur', 'lecteur'])
           && existing().entrepriseId == entrepriseId;
 
         allow create: if isSignedIn()
@@ -470,6 +475,7 @@ service cloud.firestore {
           && isValidId(auditId)
           && isValidAudit(incoming(), auditId, entrepriseId)
           && isActiveMember(entrepriseId)
+          && memberData(entrepriseId).role != 'lecteur'
           && incoming().acteurRole == memberData(entrepriseId).role;
 
         allow update, delete: if false;
@@ -480,10 +486,10 @@ service cloud.firestore {
         allow get: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(salarieId)
-          && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'rh', 'dg', 'dt']);
+          && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'lecteur', 'rh', 'dg', 'dt']);
 
         allow list: if isSignedIn()
-          && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'rh', 'dg', 'dt'])
+          && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'lecteur', 'rh', 'dg', 'dt'])
           && existing().entrepriseId == entrepriseId;
 
         allow create: if isSignedIn()
@@ -505,7 +511,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'matricule', 'nom', 'prenoms', 'sexe', 'dateNaissance', 'lieuNaissance',
-            'nationalite', 'situationMatrimoniale', 'nombreEnfants', 'poste', 'departement',
+            'nationalite', 'situationMatrimoniale', 'nombreEnfants', 'nombreParts', 'poste', 'departement',
             'typeContrat', 'dateEmbauche', 'dateFinContrat', 'statut', 'telephone',
             'email', 'adresse', 'numeroCnss', 'personneContactUrgence', 'photoDataUrl', 'updatedAt'
           ]);
@@ -521,10 +527,10 @@ service cloud.firestore {
         allow get: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(salarieId)
-          && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'rh', 'dg']);
+          && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'lecteur', 'rh', 'dg']);
 
         allow list: if isSignedIn()
-          && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'rh', 'dg'])
+          && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'lecteur', 'rh', 'dg'])
           && existing().entrepriseId == entrepriseId;
 
         allow create: if isSignedIn()
@@ -584,10 +590,10 @@ service cloud.firestore {
         allow get: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(deptId)
-          && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'rh', 'dg', 'dt']);
+          && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'lecteur', 'rh', 'dg', 'dt']);
 
         allow list: if isSignedIn()
-          && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'rh', 'dg', 'dt'])
+          && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'lecteur', 'rh', 'dg', 'dt'])
           && existing().entrepriseId == entrepriseId;
 
         allow create: if isSignedIn()
@@ -619,29 +625,29 @@ service cloud.firestore {
       // 5. Collections des modules suivants (verrouillées par matrice des rôles)
       // -----------------------------------------------------------------------
       match /conges/{docId} {
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt', 'lecteur']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt', 'lecteur']) && existing().entrepriseId == entrepriseId;
         allow create, update: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']) && incoming().entrepriseId == entrepriseId;
         allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']);
       }
 
       match /formations/{docId} {
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt', 'lecteur']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt', 'lecteur']) && existing().entrepriseId == entrepriseId;
         allow create, update: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']) && incoming().entrepriseId == entrepriseId;
         allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']);
       }
 
       match /evaluations/{docId} {
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt', 'lecteur']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt', 'lecteur']) && existing().entrepriseId == entrepriseId;
         allow create, update: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']) && incoming().entrepriseId == entrepriseId;
         allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']);
       }
 
       match /presences/{docId} {
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'rh', 'dg', 'dt', 'guerite']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'rh', 'dg', 'dt']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'lecteur', 'rh', 'dg', 'dt', 'guerite']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'lecteur', 'rh', 'dg', 'dt']) && existing().entrepriseId == entrepriseId;
         allow create: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'guerite']) && incoming().entrepriseId == entrepriseId;
         allow update: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && incoming().entrepriseId == existing().entrepriseId && (
           hasRole(entrepriseId, ['admin', 'rh']) ||
@@ -651,19 +657,22 @@ service cloud.firestore {
       }
 
       match /candidatures/{docId} {
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'rh', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'lecteur']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'lecteur']) && existing().entrepriseId == entrepriseId;
         allow create, update: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']) && incoming().entrepriseId == entrepriseId;
         allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']);
       }
 
       match /paies/{docId} {
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'rh', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'rh', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'lecteur', 'rh', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'auditeur', 'lecteur', 'rh', 'dg']) && existing().entrepriseId == entrepriseId;
         allow create: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh']) && incoming().entrepriseId == entrepriseId;
         allow update: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && incoming().entrepriseId == existing().entrepriseId && (
           hasRole(entrepriseId, ['admin', 'rh']) ||
-          (hasRole(entrepriseId, ['comptable']) && incoming().diff(existing()).affectedKeys().hasOnly(['comptabilise', 'ecritureId', 'dateComptabilisation', 'updatedAt']))
+          (hasRole(entrepriseId, ['comptable']) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'comptabilise', 'ecritureId', 'dateComptabilisation',
+            'paye', 'datePaiement', 'ecriturePaiementId', 'modePaiementReel', 'updatedAt'
+          ]))
         );
         allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && isAdmin(entrepriseId);
       }
@@ -691,8 +700,8 @@ service cloud.firestore {
             && isOptString(data, 'archiveLe', 20);
         }
 
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
         allow create: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(docId)
@@ -753,8 +762,8 @@ service cloud.firestore {
             && isOptString(data, 'modifieParNom', 120);
         }
 
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
         allow create: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(docId)
@@ -794,19 +803,36 @@ service cloud.firestore {
         allow delete: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(docId)
-          && hasRole(entrepriseId, ['admin', 'comptable'])
-          && (!('documentCommercialId' in existing()) || existing().documentCommercialId == '')
-          && (!('ecritureComptaId' in existing()) || existing().ecritureComptaId == '');
+          && (
+            isAdmin(entrepriseId)
+            || (
+              hasRole(entrepriseId, ['comptable'])
+              && (!('documentCommercialId' in existing()) || existing().documentCommercialId == '')
+              && (!('ecritureComptaId' in existing()) || existing().ecritureComptaId == '')
+            )
+          );
       }
 
       match /ecritures/{docId} {
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']) && existing().entrepriseId == entrepriseId;
-        allow create, update: if isSignedIn()
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow create: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(docId)
-          && hasRole(entrepriseId, ['admin', 'comptable'])
+          && hasRole(entrepriseId, ['admin', 'comptable', 'caissier'])
           && incoming().entrepriseId == entrepriseId
+          && incoming().type in ['Entrée', 'Sortie']
+          && incoming().modePaiement in ['Espèces', 'Mobile Money', 'Virement', 'Chèque']
+          && incoming().montant is int && incoming().montant >= 1 && incoming().montant <= 10000000000
+          && isOptString(incoming(), 'factureId', 128);
+        allow update: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(docId)
+          && hasRole(entrepriseId, ['admin', 'comptable', 'caissier'])
+          && incoming().entrepriseId == existing().entrepriseId
+          && incoming().type in ['Entrée', 'Sortie']
+          && incoming().modePaiement in ['Espèces', 'Mobile Money', 'Virement', 'Chèque']
+          && incoming().montant is int && incoming().montant >= 1 && incoming().montant <= 10000000000
           && isOptString(incoming(), 'factureId', 128);
         allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable']);
       }
@@ -842,8 +868,8 @@ service cloud.firestore {
             && data.updatedAt is timestamp;
         }
 
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
         allow create: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(docId)
@@ -898,8 +924,8 @@ service cloud.firestore {
             && data.updatedAt is timestamp;
         }
 
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
         allow create: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(docId)
@@ -951,8 +977,8 @@ service cloud.firestore {
             && data.updatedAt is timestamp;
         }
 
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
         allow create: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(docId)
@@ -1028,8 +1054,8 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/entreprises/$(entrepriseId)/exercices/$(data.exerciceId)).data.statut == 'Ouvert';
         }
 
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
 
         allow create: if isSignedIn()
           && isValidId(entrepriseId)
@@ -1039,6 +1065,11 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             hasRole(entrepriseId, ['admin', 'comptable'])
+            || (
+              hasRole(entrepriseId, ['caissier'])
+              && incoming().origine == 'CAISSE'
+              && incoming().estExtourne == false
+            )
             || (
               hasRole(entrepriseId, ['aide_comptable'])
               && incoming().statut == 'Brouillon'
@@ -1084,11 +1115,17 @@ service cloud.firestore {
             )
           );
 
+        // Suppression normale réservée aux Brouillons ; l'Administrateur peut purger pour la réinitialisation des données de test (à retirer avant mise en production).
         allow delete: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(docId)
-          && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable'])
-          && existing().statut == 'Brouillon';
+          && (
+            isAdmin(entrepriseId)
+            || (
+              hasRole(entrepriseId, ['comptable', 'aide_comptable'])
+              && existing().statut == 'Brouillon'
+            )
+          );
       }
 
       // 5.5 Module 3 : Documents Commerciaux (Devis, Commandes, Factures, Avoirs)
@@ -1161,8 +1198,8 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/entreprises/$(entrepriseId)/tiers/$(data.tiersId));
         }
 
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
 
         allow create: if isSignedIn()
           && isValidId(entrepriseId)
@@ -1227,13 +1264,18 @@ service cloud.firestore {
             )
           );
 
-        // Suppression strictement interdite sur toute Facture / Avoir validé(e)
+        // Suppression strictement interdite sur toute Facture / Avoir validé(e) pour les non-admins (échappatoire admin réservée à la réinitialisation des données de test).
         allow delete: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(docId)
-          && hasRole(entrepriseId, ['admin', 'comptable'])
-          && existing().statut == 'Brouillon'
-          && existing().type in ['DEVIS', 'BON_COMMANDE'];
+          && (
+            isAdmin(entrepriseId)
+            || (
+              hasRole(entrepriseId, ['comptable'])
+              && existing().statut == 'Brouillon'
+              && existing().type in ['DEVIS', 'BON_COMMANDE']
+            )
+          );
       }
 
       // 5.6 Compteurs séquentiels annuels de numérotation commerciale
@@ -1258,8 +1300,8 @@ service cloud.firestore {
             && data.updatedAt is timestamp;
         }
 
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(anneeId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(anneeId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
         allow create: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(anneeId)
@@ -1280,7 +1322,8 @@ service cloud.firestore {
           && incoming().FACTURE_ACHAT >= existing().FACTURE_ACHAT
           && incoming().AVOIR_ACHAT >= existing().AVOIR_ACHAT
           && incoming().updatedAt == request.time;
-        allow delete: if false;
+        // Suppression réservée à l'admin pour la réinitialisation des données de test.
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(anneeId) && isAdmin(entrepriseId);
       }
 
       // 5.7 Relances clients (traçabilité immuable)
@@ -1312,19 +1355,21 @@ service cloud.firestore {
             && data.createdAt == request.time;
         }
 
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
         allow create: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(docId)
           && hasRole(entrepriseId, ['admin', 'comptable'])
           && isValidRelance(incoming());
-        allow update, delete: if false;
+        allow update: if false;
+        // Suppression réservée à l'admin pour la réinitialisation des données de test.
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && isAdmin(entrepriseId);
       }
 
       match /guerite/{docId} {
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt', 'guerite']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt', 'guerite']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt', 'guerite', 'lecteur']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'rh', 'dg', 'dt', 'guerite', 'lecteur']) && existing().entrepriseId == entrepriseId;
         allow create: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'rh', 'guerite']) && incoming().entrepriseId == entrepriseId && incoming().heureEntree == request.time;
         allow update: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && incoming().entrepriseId == existing().entrepriseId && (
           hasRole(entrepriseId, ['admin', 'rh']) ||

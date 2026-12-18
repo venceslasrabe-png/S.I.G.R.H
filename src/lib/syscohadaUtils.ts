@@ -219,26 +219,30 @@ export function checkOwnCompanyConflict(
 
 export interface DuplicateMatch {
   tiers: Tiers;
-  reasons: ('nom' | 'ifu' | 'telephone')[];
+  reasons: ('nom' | 'ifu' | 'rccm' | 'telephone')[];
 }
 
 export function findDuplicateTiers(
   existingTiers: Tiers[],
-  candidate: { id?: string; nom: string; ifu?: string; telephone?: string }
+  candidate: { id?: string; nom: string; ifu?: string; rccm?: string; telephone?: string }
 ): DuplicateMatch[] {
   const normNom = normalizeCompareText(candidate.nom);
   const normIfu = normalizeCompareText(candidate.ifu);
+  const normRccm = normalizeCompareText(candidate.rccm);
   const normTel = normalizePhoneTiers(candidate.telephone || '').digitsKey;
 
   const matches: DuplicateMatch[] = [];
   for (const t of existingTiers) {
     if (candidate.id && t.id === candidate.id) continue;
-    const reasons: ('nom' | 'ifu' | 'telephone')[] = [];
+    const reasons: ('nom' | 'ifu' | 'rccm' | 'telephone')[] = [];
     if (normNom && normalizeCompareText(t.nom) === normNom) {
       reasons.push('nom');
     }
     if (normIfu && normalizeCompareText(t.ifu) === normIfu) {
       reasons.push('ifu');
+    }
+    if (normRccm && normalizeCompareText(t.rccm) === normRccm) {
+      reasons.push('rccm');
     }
     if (normTel && normalizePhoneTiers(t.telephone || '').digitsKey === normTel) {
       reasons.push('telephone');

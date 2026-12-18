@@ -13,6 +13,8 @@ import { formatDateTimeFR, ROLE_META, UserRole, UtilisateurEntreprise } from '..
 const ROLES_LIST: UserRole[] = [
   'admin',
   'comptable',
+  'caissier',
+  'lecteur',
   'aide_comptable',
   'auditeur',
   'rh',

@@ -3,8 +3,10 @@ import { Timestamp } from 'firebase/firestore';
 export type UserRole =
   | 'admin'
   | 'comptable'
+  | 'caissier'
   | 'aide_comptable'
   | 'auditeur'
+  | 'lecteur'
   | 'rh'
   | 'dg'
   | 'dt'
@@ -60,6 +62,13 @@ export const ROLE_META: Record<UserRole, RoleMeta> = {
     description: 'Plan comptable, journaux, exercices, saisie/validation/extourne, caisse, tiers et comptabilisation paie.',
     isReadOnlyGlobal: false,
   },
+  caissier: {
+    id: 'caissier',
+    label: 'Caissier',
+    shortLabel: 'Caissier',
+    description: 'Encaissements et décaissements (espèces, mobile money, banque) avec contrôle de solde ; consultation des tiers.',
+    isReadOnlyGlobal: false,
+  },
   aide_comptable: {
     id: 'aide_comptable',
     label: 'Aide-Comptable',
@@ -72,6 +81,13 @@ export const ROLE_META: Record<UserRole, RoleMeta> = {
     label: 'Auditeur / Expert-Comptable',
     shortLabel: 'Auditeur',
     description: 'Révision comptable en lecture seule : consultation/exports SYSCOHADA, tiers, caisse, paie et journal d’audit.',
+    isReadOnlyGlobal: true,
+  },
+  lecteur: {
+    id: 'lecteur',
+    label: 'Lecteur',
+    shortLabel: 'Lecteur',
+    description: 'Consultation seule sur l’ensemble des modules autorisés, sans aucun droit de création, modification ni suppression.',
     isReadOnlyGlobal: true,
   },
   rh: {
@@ -139,6 +155,23 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     audit: 'none',
     parametres: 'none',
   },
+  caissier: {
+    dashboard: 'read',
+    salaries: 'none',
+    conges: 'none',
+    presences: 'none',
+    formations_evaluations: 'none',
+    recrutement: 'none',
+    paie: 'none',
+    tiers: 'read',
+    ventes_achats: 'read',
+    caisse: 'write',
+    comptabilite: 'none',
+    guerite: 'none',
+    utilisateurs: 'none',
+    audit: 'none',
+    parametres: 'none',
+  },
   aide_comptable: {
     dashboard: 'read',
     salaries: 'none',
@@ -169,6 +202,23 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     caisse: 'read',
     comptabilite: 'read',
     guerite: 'none',
+    utilisateurs: 'none',
+    audit: 'read',
+    parametres: 'none',
+  },
+  lecteur: {
+    dashboard: 'read',
+    salaries: 'read',
+    conges: 'read',
+    presences: 'read',
+    formations_evaluations: 'read',
+    recrutement: 'read',
+    paie: 'read',
+    tiers: 'read',
+    ventes_achats: 'read',
+    caisse: 'read',
+    comptabilite: 'read',
+    guerite: 'read',
     utilisateurs: 'none',
     audit: 'read',
     parametres: 'none',
@@ -305,6 +355,18 @@ export function getComptaCapabilities(role?: UserRole): ComptaRoleCapabilities {
         canViewAudit: true,
         canManageRoles: false,
       };
+    case 'lecteur':
+      return {
+        canView: true,
+        canDraft: false,
+        canValidate: false,
+        canExtourne: false,
+        canManagePlanJournaux: false,
+        canCloseExercice: false,
+        canReopenExercice: false,
+        canViewAudit: true,
+        canManageRoles: false,
+      };
     case 'dg':
       return {
         canView: true,
@@ -336,6 +398,7 @@ export interface TrancheIrpp {
   min: number;
   max: number;
   taux: number;
+  forfait?: number; // Forfait annuel fixe en FCFA (ex. 1 200 FCFA sur 0 - 615 000)
 }
 
 export interface EntrepriseParametres {
@@ -346,8 +409,17 @@ export interface EntrepriseParametres {
   cnssEmployeurPct: number;
   plafondCnss: number;
   abattementIrppPct: number;
+  modeCalculIts?: 'annuel_par_part' | 'mensuel';
   baremeIrpp: TrancheIrpp[];
 }
+
+export const OFFICIAL_CONGO_ITS_BAREME: TrancheIrpp[] = [
+  { min: 0, max: 615000, taux: 0, forfait: 1200 },
+  { min: 615000, max: 1500000, taux: 10, forfait: 0 },
+  { min: 1500000, max: 3500000, taux: 15, forfait: 0 },
+  { min: 3500000, max: 5000000, taux: 20, forfait: 0 },
+  { min: 5000000, max: 999999999, taux: 30, forfait: 0 },
+];
 
 export const DEFAULT_PARAMETRES: EntrepriseParametres = {
   heureArriveeAttendue: '08:00',
@@ -357,13 +429,34 @@ export const DEFAULT_PARAMETRES: EntrepriseParametres = {
   cnssEmployeurPct: 16.5,
   plafondCnss: 1200000,
   abattementIrppPct: 20,
-  baremeIrpp: [
-    { min: 0, max: 300000, taux: 1 },
-    { min: 300001, max: 600000, taux: 10 },
-    { min: 600001, max: 1200000, taux: 25 },
-    { min: 1200001, max: 999999999, taux: 40 },
-  ],
+  modeCalculIts: 'annuel_par_part',
+  baremeIrpp: OFFICIAL_CONGO_ITS_BAREME.map((t) => ({ ...t })),
 };
+
+export function isLegacyMonthlyItsBareme(parametres?: EntrepriseParametres | null): boolean {
+  if (!parametres) return false;
+  if (parametres.modeCalculIts === 'annuel_par_part') return false;
+  const b = parametres.baremeIrpp || [];
+  if (b.length === 0) return true;
+  const hasForfait = b.some((t) => (t.forfait || 0) > 0);
+  const firstMax = b[0]?.max ?? 0;
+  return !hasForfait && firstMax <= 400000;
+}
+
+export function normalizeItsParametres(parametres?: EntrepriseParametres | null): EntrepriseParametres {
+  if (!parametres) return { ...DEFAULT_PARAMETRES, baremeIrpp: OFFICIAL_CONGO_ITS_BAREME.map((t) => ({ ...t })) };
+  return {
+    ...DEFAULT_PARAMETRES,
+    ...parametres,
+    modeCalculIts:
+      parametres.modeCalculIts ||
+      (isLegacyMonthlyItsBareme(parametres) ? 'mensuel' : 'annuel_par_part'),
+    baremeIrpp:
+      parametres.baremeIrpp && parametres.baremeIrpp.length > 0
+        ? parametres.baremeIrpp
+        : OFFICIAL_CONGO_ITS_BAREME.map((t) => ({ ...t })),
+  };
+}
 
 export interface Entreprise {
   id: string;
@@ -427,6 +520,8 @@ export interface AuditEntry {
   cibleId: string;
   cibleLabel: string;
   details?: string;
+  avant?: string;
+  apres?: string;
   createdAt?: Timestamp;
 }
 
@@ -447,6 +542,7 @@ export interface Salarie {
   nationalite?: string;
   situationMatrimoniale?: SituationMatrimoniale;
   nombreEnfants?: number;
+  nombreParts?: number; // Nombre de parts fiscales (quotient familial ITS Congo, min 1)
   poste: string;
   departement: string;
   typeContrat: TypeContrat;
@@ -979,6 +1075,30 @@ export interface CompteurComptaAnnuel {
 // -----------------------------------------------------------------------------
 // Module Paie & Bulletins
 // -----------------------------------------------------------------------------
+export interface ItsTrancheDetail {
+  min: number;
+  max: number;
+  taux: number;
+  forfait: number;
+  baseImposee: number;
+  impot: number;
+}
+
+export interface ItsDetail {
+  modeCalcul: 'annuel_par_part' | 'mensuel';
+  brutTaxable: number;
+  abattementItsPct: number;
+  abattementIts: number;
+  baseMensuelle: number;
+  baseAnnuelle: number;
+  nombreParts: number;
+  quotientFamilial: number;
+  impotParTranche: ItsTrancheDetail[];
+  impotParPartAnnuel: number;
+  impotAnnuel: number;
+  impotMensuel: number;
+}
+
 export interface BulletinPaie {
   id: string; // YYYY-MM_salarieId
   entrepriseId: string;
@@ -989,6 +1109,7 @@ export interface BulletinPaie {
   poste: string;
   departement: string;
   numeroCnss?: string;
+  nombreParts?: number;
   modePaiement: ModePaiement;
   salaireBase: number;
   indemniteLogement: number;
@@ -1005,12 +1126,17 @@ export interface BulletinPaie {
   cnssEmployeur: number;
   baseImposableIrpp: number;
   irpp: number;
+  itsDetail?: ItsDetail;
   autresRetenues: number;
   netAPayer: number;
   coutEmployeur: number;
   comptabilise: boolean;
   ecritureId?: string;
   dateComptabilisation?: string;
+  paye?: boolean;
+  datePaiement?: string;
+  ecriturePaiementId?: string;
+  modePaiementReel?: ModePaiement;
   genereParNom: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
@@ -1122,8 +1248,10 @@ export function calculatePaieBreakdown(params: {
   heuresSupMontant: number;
   retenueAbsences: number;
   autresRetenues: number;
+  nombreParts?: number;
   parametres: EntrepriseParametres;
 }) {
+  const effectiveParams = normalizeItsParametres(params.parametres);
   const brutAvantRetenue =
     params.salaireBase +
     params.indemniteLogement +
@@ -1133,27 +1261,91 @@ export function calculatePaieBreakdown(params: {
     params.heuresSupMontant;
 
   const salaireBrut = Math.max(0, Math.round(brutAvantRetenue - params.retenueAbsences));
-  const plafond = params.parametres.plafondCnss > 0 ? params.parametres.plafondCnss : salaireBrut;
+  const plafond = effectiveParams.plafondCnss > 0 ? effectiveParams.plafondCnss : salaireBrut;
   const baseCnss = Math.min(salaireBrut, plafond);
 
-  const cnssSalarie = Math.round((baseCnss * params.parametres.cnssSalariePct) / 100);
-  const cnssEmployeur = Math.round((baseCnss * params.parametres.cnssEmployeurPct) / 100);
+  const cnssSalarie = Math.round((baseCnss * effectiveParams.cnssSalariePct) / 100);
+  const cnssEmployeur = Math.round((baseCnss * effectiveParams.cnssEmployeurPct) / 100);
 
-  const apresCnss = Math.max(0, salaireBrut - cnssSalarie);
-  const abattement = Math.round((apresCnss * params.parametres.abattementIrppPct) / 100);
-  const baseImposableIrpp = Math.max(0, apresCnss - abattement);
+  const brutTaxable = Math.max(0, salaireBrut - cnssSalarie);
+  const abattementIts = Math.round((brutTaxable * effectiveParams.abattementIrppPct) / 100);
+  const baseMensuelle = Math.max(0, brutTaxable - abattementIts);
+  const baseImposableIrpp = baseMensuelle;
 
+  const rawParts = Number(params.nombreParts);
+  const nombreParts = Number.isFinite(rawParts) && rawParts >= 1 ? rawParts : 1;
+
+  const modeCalcul = effectiveParams.modeCalculIts || 'annuel_par_part';
+  const sorted = [...effectiveParams.baremeIrpp].sort((a, b) => a.min - b.min);
+  const impotParTranche: ItsTrancheDetail[] = [];
+
+  let baseAnnuelle = baseMensuelle * 12;
+  let quotientFamilial = modeCalcul === 'annuel_par_part' ? Math.round(baseAnnuelle / nombreParts) : baseMensuelle;
+  let impotParPartAnnuel = 0;
+  let impotAnnuel = 0;
   let irpp = 0;
-  const sorted = [...params.parametres.baremeIrpp].sort((a, b) => a.min - b.min);
-  for (const tranche of sorted) {
-    if (baseImposableIrpp > tranche.min) {
-      const taxableInTranche = Math.min(baseImposableIrpp, tranche.max) - tranche.min;
-      if (taxableInTranche > 0) {
-        irpp += (taxableInTranche * tranche.taux) / 100;
+
+  if (modeCalcul === 'annuel_par_part') {
+    let sumTranches = 0;
+    for (const tranche of sorted) {
+      const forfait = Math.max(0, Math.round(tranche.forfait || 0));
+      if (quotientFamilial > tranche.min || (tranche.min === 0 && quotientFamilial > 0 && forfait > 0)) {
+        const taxableInTranche = Math.max(0, Math.min(quotientFamilial, tranche.max) - tranche.min);
+        const impotPct = (taxableInTranche * tranche.taux) / 100;
+        const impotTranche = Math.round(forfait + impotPct);
+        sumTranches += forfait + impotPct;
+        impotParTranche.push({
+          min: tranche.min,
+          max: tranche.max,
+          taux: tranche.taux,
+          forfait,
+          baseImposee: taxableInTranche,
+          impot: impotTranche,
+        });
       }
     }
+    impotParPartAnnuel = Math.round(sumTranches);
+    impotAnnuel = Math.round(impotParPartAnnuel * nombreParts);
+    irpp = Math.round(impotAnnuel / 12);
+  } else {
+    // Barème mensuel hérité (conservé uniquement si explicitement configuré sur un ancien dossier)
+    let sumMensuel = 0;
+    for (const tranche of sorted) {
+      if (baseMensuelle > tranche.min) {
+        const taxableInTranche = Math.max(0, Math.min(baseMensuelle, tranche.max) - tranche.min);
+        const impotTranche = (taxableInTranche * tranche.taux) / 100;
+        sumMensuel += impotTranche;
+        impotParTranche.push({
+          min: tranche.min,
+          max: tranche.max,
+          taux: tranche.taux,
+          forfait: 0,
+          baseImposee: taxableInTranche,
+          impot: Math.round(impotTranche),
+        });
+      }
+    }
+    irpp = Math.round(sumMensuel);
+    impotAnnuel = irpp * 12;
+    impotParPartAnnuel = impotAnnuel;
+    quotientFamilial = baseMensuelle;
+    baseAnnuelle = baseMensuelle * 12;
   }
-  irpp = Math.round(irpp);
+
+  const itsDetail: ItsDetail = {
+    modeCalcul,
+    brutTaxable,
+    abattementItsPct: effectiveParams.abattementIrppPct,
+    abattementIts,
+    baseMensuelle,
+    baseAnnuelle,
+    nombreParts,
+    quotientFamilial,
+    impotParTranche,
+    impotParPartAnnuel,
+    impotAnnuel,
+    impotMensuel: irpp,
+  };
 
   const netAPayer = Math.max(0, Math.round(salaireBrut - cnssSalarie - irpp - params.autresRetenues));
   const coutEmployeur = Math.round(salaireBrut + cnssEmployeur);
@@ -1165,6 +1357,8 @@ export function calculatePaieBreakdown(params: {
     cnssEmployeur,
     baseImposableIrpp,
     irpp,
+    itsDetail,
+    nombreParts,
     netAPayer,
     coutEmployeur,
   };

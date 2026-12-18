@@ -40,7 +40,7 @@ export function AuditModule() {
   if (!session || !canReadAudit) {
     return (
       <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm text-slate-600 dark:text-slate-300">
-        Le journal d’audit est réservé à l’administrateur et à l’auditeur comptable.
+        Le journal d’audit est réservé à l’administrateur, à l’auditeur comptable et au lecteur.
       </div>
     );
   }
@@ -60,7 +60,7 @@ export function AuditModule() {
   const handleExportCsv = () => {
     exportToCsv(
       `journal_audit_${new Date().toISOString().slice(0, 10)}.csv`,
-      ['Date et heure', 'Auteur', 'Rôle', 'Action', 'Module', 'Élément', 'Détails'],
+      ['Date et heure', 'Auteur', 'Rôle', 'Action', 'Module', 'Élément', 'Détails', 'Avant', 'Après'],
       filtered.map((item) => [
         formatDateTimeFR(item.createdAt),
         item.acteurNom,
@@ -69,6 +69,8 @@ export function AuditModule() {
         item.module,
         item.cibleLabel,
         item.details || '',
+        item.avant || '',
+        item.apres || '',
       ])
     );
   };
@@ -173,6 +175,12 @@ export function AuditModule() {
                   {item.details && (
                     <p className="text-xs text-slate-500 dark:text-slate-400">{item.details}</p>
                   )}
+                  {(item.avant || item.apres) && (
+                    <div className="pt-1 text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5">
+                      {item.avant && <p><span className="font-semibold">Avant :</span> {item.avant}</p>}
+                      {item.apres && <p><span className="font-semibold">Après :</span> {item.apres}</p>}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -186,6 +194,7 @@ export function AuditModule() {
                     <th className="py-3 px-4">Action</th>
                     <th className="py-3 px-4">Module &amp; Élément</th>
                     <th className="py-3 px-4">Détails</th>
+                    <th className="py-3 px-4">Avant / Après</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
@@ -211,6 +220,20 @@ export function AuditModule() {
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-500 dark:text-slate-400 max-w-md">
                         {item.details || '—'}
+                      </td>
+                      <td className="py-3 px-4 text-[11px] text-slate-600 dark:text-slate-300 max-w-xs space-y-0.5">
+                        {item.avant || item.apres ? (
+                          <>
+                            {item.avant && (
+                              <div><span className="font-semibold text-slate-500">Avant :</span> {item.avant}</div>
+                            )}
+                            {item.apres && (
+                              <div><span className="font-semibold text-emerald-700 dark:text-emerald-400">Après :</span> {item.apres}</div>
+                            )}
+                          </>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                     </tr>
                   ))}

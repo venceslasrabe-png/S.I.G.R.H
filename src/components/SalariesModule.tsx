@@ -48,6 +48,7 @@ function createEmptyForm(nextMatricule: string, defaultDepartement = ''): Salari
     nationalite: '',
     situationMatrimoniale: 'Célibataire',
     nombreEnfants: 0,
+    nombreParts: 1,
     poste: '',
     departement: defaultDepartement,
     typeContrat: 'CDI',
@@ -231,6 +232,7 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
       nationalite: sal.nationalite || '',
       situationMatrimoniale: sal.situationMatrimoniale || 'Célibataire',
       nombreEnfants: sal.nombreEnfants || 0,
+      nombreParts: sal.nombreParts ?? 1,
       poste: sal.poste,
       departement: sal.departement,
       typeContrat: sal.typeContrat,
@@ -852,7 +854,7 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
               <div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">Situation matrimoniale</p>
                 <p className="font-medium mt-0.5">
-                  {selected.situationMatrimoniale || '—'} · {selected.nombreEnfants ?? 0} enfant(s)
+                  {selected.situationMatrimoniale || '—'} · {selected.nombreEnfants ?? 0} enfant(s) · {selected.nombreParts ?? 1} part(s) fiscale(s)
                 </p>
               </div>
               <div className="sm:col-span-2">
@@ -1210,11 +1212,15 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-medium">N° Immatriculation CNSS</label>
+                    <label className="block text-xs font-medium">
+                      N° Immatriculation CNSS {form.statut !== 'Sorti' ? '*' : ''}
+                    </label>
                     <input
                       type="text"
+                      required={form.statut !== 'Sorti'}
                       value={form.numeroCnss}
                       onChange={(e) => setForm((f) => ({ ...f, numeroCnss: e.target.value }))}
+                      placeholder="Ex. 123456-A"
                       className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
                     />
                   </div>
@@ -1246,6 +1252,23 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
                       value={form.nombreEnfants}
                       onChange={(e) =>
                         setForm((f) => ({ ...f, nombreEnfants: Number(e.target.value) || 0 }))
+                      }
+                      className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium">Nombre de parts fiscales (ITS)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10}
+                      step={0.5}
+                      value={form.nombreParts ?? 1}
+                      onChange={(e) =>
+                        setForm((f) => ({
+                          ...f,
+                          nombreParts: Math.max(1, Number(e.target.value) || 1),
+                        }))
                       }
                       className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
                     />

@@ -22,6 +22,8 @@ export interface AuditPayload {
   cibleId: string;
   cibleLabel: string;
   details?: string;
+  avant?: string;
+  apres?: string;
 }
 
 export function generateSafeId(prefix = 'id'): string {
@@ -46,6 +48,8 @@ export function addAuditToBatch(batch: WriteBatch, payload: AuditPayload): void 
     cibleId: payload.cibleId.slice(0, 128),
     cibleLabel: payload.cibleLabel.slice(0, 200),
     details: (payload.details || '').slice(0, 500),
+    avant: (payload.avant || '').slice(0, 500),
+    apres: (payload.apres || '').slice(0, 500),
     createdAt: serverTimestamp(),
   });
 }
@@ -65,6 +69,8 @@ export async function logAuditAction(payload: AuditPayload): Promise<void> {
       cibleId: payload.cibleId.slice(0, 128),
       cibleLabel: payload.cibleLabel.slice(0, 200),
       details: (payload.details || '').slice(0, 500),
+      avant: (payload.avant || '').slice(0, 500),
+      apres: (payload.apres || '').slice(0, 500),
       createdAt: serverTimestamp(),
     });
   } catch (error) {

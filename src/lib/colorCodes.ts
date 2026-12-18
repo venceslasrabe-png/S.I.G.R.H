@@ -52,8 +52,10 @@ export const BRAND_COLORS = {
 export const ROLE_COLOR_CLASSES: Record<UserRole, string> = {
   admin: 'text-[#1f4e93] dark:text-blue-300',
   comptable: 'text-[#4f7d2b] dark:text-emerald-400',
+  caissier: 'text-orange-700 dark:text-orange-400',
   aide_comptable: 'text-amber-700 dark:text-amber-400',
   auditeur: 'text-indigo-700 dark:text-indigo-400',
+  lecteur: 'text-slate-600 dark:text-slate-300',
   rh: 'text-sky-700 dark:text-sky-400',
   dg: 'text-violet-700 dark:text-violet-400',
   dt: 'text-teal-700 dark:text-teal-400',

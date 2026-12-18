@@ -20,6 +20,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { BRAND_COLORS, STATUT_TIERS_COLOR, TIERS_TYPE_COLOR } from '../lib/colorCodes';
 import { validateMontantFCFA } from '../lib/fcfa';
+import { formatInsufficientBalanceError, getDisponibleForMode } from '../lib/tresorerieGuard';
 import { MontantFcfaInput } from './MontantFcfaInput';
 import {
   COMPTES_IMPUTATION_ACHAT,
@@ -314,9 +315,20 @@ export function TiersModule() {
       id: tId,
       nom: tNom,
       ifu: tIfu,
+      rccm: tRccm,
       telephone: tTel,
     });
-  }, [showForm, tiers, tId, tNom, tIfu, tTel]);
+  }, [showForm, tiers, tId, tNom, tIfu, tRccm, tTel]);
+
+  const blockingDuplicates = useMemo(
+    () => formDuplicates.filter((d) => d.reasons.includes('ifu') || d.reasons.includes('rccm')),
+    [formDuplicates]
+  );
+
+  const warningDuplicates = useMemo(
+    () => formDuplicates.filter((d) => !d.reasons.includes('ifu') && !d.reasons.includes('rccm')),
+    [formDuplicates]
+  );
 
   const previewComptes = useMemo(() => {
     const existing = tId ? tiers.find((x) => x.id === tId) : undefined;
@@ -438,7 +450,14 @@ export function TiersModule() {
       return;
     }
 
-    if (formDuplicates.length > 0 && !confirmDuplicate) {
+    if (blockingDuplicates.length > 0) {
+      setFormError(
+        'Enregistrement bloqué : un autre tiers possède déjà ce même IFU/NIU ou ce même RCCM. Corrigez la fiche ou modifiez le tiers existant.'
+      );
+      return;
+    }
+
+    if (warningDuplicates.length > 0 && !confirmDuplicate) {
       setFormError(
         'Doublon potentiel détecté (voir l’alerte ci-dessous). Cochez la confirmation pour enregistrer malgré tout, ou modifiez la fiche existante.'
       );
@@ -1627,17 +1646,41 @@ export function TiersModule() {
               </div>
             )}
 
-            {formDuplicates.length > 0 && (
+            {blockingDuplicates.length > 0 && (
+              <div role="alert" className="p-3 rounded-lg border border-red-300 dark:border-red-900/70 bg-red-50 dark:bg-red-950/40 text-xs text-red-900 dark:text-red-200 space-y-1.5">
+                <div className="font-semibold flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+                  <span>Doublon bloquant détecté (IFU/NIU ou RCCM déjà attribué) :</span>
+                </div>
+                <ul className="list-disc pl-5 space-y-0.5">
+                  {blockingDuplicates.map((d) => (
+                    <li key={d.tiers.id}>
+                      <strong>{d.tiers.nom}</strong> ({d.tiers.type} · {d.tiers.statut || 'Actif'}) — doublon sur :{' '}
+                      {d.reasons
+                        .map((r) => (r === 'ifu' ? 'IFU/NIU' : r === 'rccm' ? 'RCCM' : r === 'nom' ? 'Nom' : 'Téléphone'))
+                        .join(', ')}
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-[11px] font-medium">
+                  L’enregistrement est bloqué jusqu’à correction de l’identifiant fiscal ou commercial.
+                </p>
+              </div>
+            )}
+
+            {warningDuplicates.length > 0 && (
               <div className="p-3 rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 text-xs text-amber-900 dark:text-amber-200 space-y-2">
                 <div className="font-semibold flex items-center gap-1.5">
                   <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                   <span>Doublon potentiel détecté dans le répertoire :</span>
                 </div>
                 <ul className="list-disc pl-5 space-y-0.5">
-                  {formDuplicates.map((d) => (
+                  {warningDuplicates.map((d) => (
                     <li key={d.tiers.id}>
                       <strong>{d.tiers.nom}</strong> ({d.tiers.type} · {d.tiers.statut || 'Actif'}) — correspondance sur :{' '}
-                      {d.reasons.map((r) => (r === 'nom' ? 'Nom' : r === 'ifu' ? 'IFU/NIU' : 'Téléphone')).join(', ')}
+                      {d.reasons
+                        .map((r) => (r === 'nom' ? 'Nom' : r === 'ifu' ? 'IFU/NIU' : r === 'rccm' ? 'RCCM' : 'Téléphone'))
+                        .join(', ')}
                     </li>
                   ))}
                 </ul>
@@ -1830,7 +1873,7 @@ export function TiersModule() {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving || Boolean(formOwnConflict)}
+                  disabled={saving || Boolean(formOwnConflict) || blockingDuplicates.length > 0}
                   className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50 ${BRAND_COLORS.primaryBtn}`}
                 >
                   {saving ? 'Enregistrement...' : 'Enregistrer'}
@@ -2138,6 +2181,24 @@ export function TiersModule() {
                     placeholder="Ex. 250000"
                     className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                   />
+                  {pType === 'Sortie' && (() => {
+                    const info = getDisponibleForMode(ecritures, pMode);
+                    const parsed = validateMontantFCFA(pMontantStr);
+                    const over = parsed.valid && parsed.value > info.disponible;
+                    return (
+                      <p
+                        className={`text-[11px] font-medium ${
+                          over || info.disponible <= 0
+                            ? 'text-red-600 dark:text-red-400'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {over
+                          ? formatInsufficientBalanceError(info.disponible)
+                          : `Disponible (${info.compteNumero}) : ${formatFCFA(info.disponible)}`}
+                      </p>
+                    );
+                  })()}
                 </div>
               </div>
 

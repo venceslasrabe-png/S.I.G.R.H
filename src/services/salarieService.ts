@@ -11,6 +11,7 @@ import {
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   ModePaiement,
+  ROLE_PERMISSIONS,
   Salarie,
   SalarieComplet,
   SalarieRemuneration,
@@ -79,6 +80,7 @@ export interface SalarieFormPayload {
   nationalite: string;
   situationMatrimoniale: SituationMatrimoniale;
   nombreEnfants: number;
+  nombreParts?: number;
   poste: string;
   departement: string;
   typeContrat: TypeContrat;
@@ -107,6 +109,16 @@ export async function saveSalarie(params: {
   form: SalarieFormPayload;
 }): Promise<string> {
   const { entrepriseId, actor, form } = params;
+  if (ROLE_PERMISSIONS[actor.role].salaries !== 'write') {
+    throw new Error('Action refusée : votre rôle ne permet pas de créer ou modifier un salarié.');
+  }
+  const numeroCnss = form.numeroCnss.trim();
+  if (form.statut !== 'Sorti' && !numeroCnss) {
+    throw new Error('Le numéro CNSS est obligatoire pour tout salarié actif.');
+  }
+  const rawParts = Number(form.nombreParts);
+  const nombreParts = Number.isFinite(rawParts) && rawParts >= 1 ? rawParts : 1;
+
   const isNew = !form.id;
   const salarieId = form.id || generateSafeId('sal');
   const now = serverTimestamp();
@@ -121,6 +133,7 @@ export async function saveSalarie(params: {
     nationalite: form.nationalite.trim(),
     situationMatrimoniale: form.situationMatrimoniale,
     nombreEnfants: Number(form.nombreEnfants) || 0,
+    nombreParts,
     poste: form.poste.trim(),
     departement: form.departement.trim(),
     typeContrat: form.typeContrat,
@@ -130,7 +143,7 @@ export async function saveSalarie(params: {
     telephone: form.telephone.trim(),
     email: form.email.trim(),
     adresse: form.adresse.trim(),
-    numeroCnss: form.numeroCnss.trim(),
+    numeroCnss,
     personneContactUrgence: form.personneContactUrgence.trim(),
     photoDataUrl: form.photoDataUrl.trim(),
     updatedAt: now,
@@ -217,6 +230,9 @@ export async function deleteSalarie(params: {
   salarie: Salarie;
 }): Promise<void> {
   const { entrepriseId, actor, salarie } = params;
+  if (ROLE_PERMISSIONS[actor.role].salaries !== 'write') {
+    throw new Error('Action refusée : votre rôle ne permet pas de supprimer un salarié.');
+  }
   const batch = writeBatch(db);
   batch.delete(doc(db, 'entreprises', entrepriseId, 'salaries', salarie.id));
   batch.delete(doc(db, 'entreprises', entrepriseId, 'salaries_remuneration', salarie.id));

@@ -6,6 +6,7 @@ import {
   FolderPlus,
   ImagePlus,
   Plus,
+  RotateCcw,
   Save,
   Sparkles,
   Trash2,
@@ -15,7 +16,9 @@ import { useAuth } from '../context/AuthContext';
 import { BRAND_COLORS } from '../lib/colorCodes';
 import { validateMontantFCFA } from '../lib/fcfa';
 import { resizeLogoFileToDataUrl } from '../lib/imageUtils';
+import { isProductionEnvironment } from '../services/resetTestDataService';
 import { MontantFcfaInput } from './MontantFcfaInput';
+import { ResetTestDataModal } from './ResetTestDataModal';
 import { updateEntrepriseProfile } from '../services/authService';
 import {
   deleteDepartement,
@@ -30,6 +33,7 @@ import {
   DEFAULT_PARAMETRES,
   Departement,
   EntrepriseParametres,
+  OFFICIAL_CONGO_ITS_BAREME,
   SalarieComplet,
   TrancheIrpp,
 } from '../types';
@@ -72,10 +76,11 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
   const [plafondCnssStr, setPlafondCnssStr] = useState(
     String((entreprise?.parametres || DEFAULT_PARAMETRES).plafondCnss)
   );
-  const [irppBoundsStr, setIrppBoundsStr] = useState<{ min: string; max: string }[]>(() =>
+  const [irppBoundsStr, setIrppBoundsStr] = useState<{ min: string; max: string; forfait: string }[]>(() =>
     (entreprise?.parametres || DEFAULT_PARAMETRES).baremeIrpp.map((t) => ({
       min: String(t.min),
       max: String(t.max),
+      forfait: t.forfait !== undefined ? String(t.forfait) : '',
     }))
   );
   const [saving, setSaving] = useState(false);
@@ -101,8 +106,11 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
 
   const [confirmDeleteDept, setConfirmDeleteDept] = useState<Departement | null>(null);
   const [deletingDept, setDeletingDept] = useState(false);
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [resetMsg, setResetMsg] = useState<string | null>(null);
 
   const isAdmin = Boolean(session && entreprise && actor && actor.role === 'admin');
+  const isProd = isProductionEnvironment();
 
   const loadDepartements = useCallback(async () => {
     if (!entreprise || !isAdmin) return;
@@ -163,6 +171,27 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
     }));
   };
 
+  const applyOfficialCongoIts = () => {
+    const nextBareme = OFFICIAL_CONGO_ITS_BAREME.map((t) => ({ ...t }));
+    setParametres((prev) => ({
+      ...prev,
+      modeCalculIts: 'annuel_par_part',
+      cnssSalariePct: 4,
+      cnssEmployeurPct: 16.5,
+      abattementIrppPct: 20,
+      baremeIrpp: nextBareme,
+    }));
+    setIrppBoundsStr(
+      nextBareme.map((t) => ({
+        min: String(t.min),
+        max: String(t.max),
+        forfait: t.forfait !== undefined ? String(t.forfait) : '',
+      }))
+    );
+    setSavedOk(false);
+    setError(null);
+  };
+
   const addTranche = () => {
     if (parametres.baremeIrpp.length >= 10) return;
     const last = parametres.baremeIrpp[parametres.baremeIrpp.length - 1];
@@ -172,10 +201,10 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
       ...prev,
       baremeIrpp: [
         ...prev.baremeIrpp,
-        { min: nextMin, max: nextMax, taux: 40 },
+        { min: nextMin, max: nextMax, taux: 30 },
       ],
     }));
-    setIrppBoundsStr((prev) => [...prev, { min: String(nextMin), max: String(nextMax) }]);
+    setIrppBoundsStr((prev) => [...prev, { min: String(nextMin), max: String(nextMax), forfait: '' }]);
   };
 
   const removeTranche = (idx: number) => {
@@ -225,26 +254,37 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
       const bStr = irppBoundsStr[i] || {
         min: String(parametres.baremeIrpp[i].min),
         max: String(parametres.baremeIrpp[i].max),
+        forfait: parametres.baremeIrpp[i].forfait !== undefined ? String(parametres.baremeIrpp[i].forfait) : '',
       };
       const minCheck = validateMontantFCFA(bStr.min, { allowZero: true });
       const maxCheck = validateMontantFCFA(bStr.max, { allowZero: true });
       if (!minCheck.valid) {
-        setError(`Tranche IRPP ${i + 1} (Min) : ${minCheck.error}`);
+        setError(`Tranche ITS ${i + 1} (Min) : ${minCheck.error}`);
         return;
       }
       if (!maxCheck.valid) {
-        setError(`Tranche IRPP ${i + 1} (Max) : ${maxCheck.error}`);
+        setError(`Tranche ITS ${i + 1} (Max) : ${maxCheck.error}`);
         return;
       }
-      nextBareme.push({
+      const nextTranche: TrancheIrpp = {
         min: minCheck.value,
         max: maxCheck.value,
         taux: parametres.baremeIrpp[i].taux,
-      });
+      };
+      if (bStr.forfait.trim() !== '') {
+        const forfaitCheck = validateMontantFCFA(bStr.forfait, { allowZero: true });
+        if (!forfaitCheck.valid) {
+          setError(`Tranche ITS ${i + 1} (Forfait) : ${forfaitCheck.error}`);
+          return;
+        }
+        nextTranche.forfait = forfaitCheck.value;
+      }
+      nextBareme.push(nextTranche);
     }
 
     const nextParametres: EntrepriseParametres = {
       ...parametres,
+      modeCalculIts: parametres.modeCalculIts || 'annuel_par_part',
       plafondCnss: plafondCheck.value,
       baremeIrpp: nextBareme,
     };
@@ -726,23 +766,58 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
               </div>
             </div>
 
-            <div className="pt-2 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Barème progressif IRPP (tranches mensuelles en FCFA)
-                </span>
+            <div className="pt-2 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Mode &amp; barème progressif ITS / IRPP (FCFA)
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={parametres.modeCalculIts || 'annuel_par_part'}
+                      onChange={(e) =>
+                        setParametres((p) => ({
+                          ...p,
+                          modeCalculIts: e.target.value as 'annuel_par_part' | 'mensuel',
+                        }))
+                      }
+                      className="min-h-[38px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                    >
+                      <option value="annuel_par_part">Annuel par part (ITS Congo — recommandé)</option>
+                      <option value="mensuel">Mensuel direct (historique)</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={applyOfficialCongoIts}
+                      className="min-h-[38px] px-3 rounded-lg border border-[#1f4e93]/30 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 text-[#1f4e93] dark:text-blue-300 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-blue-100/70 dark:hover:bg-blue-950/50"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Appliquer le barème officiel ITS Congo (annuel par part)</span>
+                    </button>
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={addTranche}
-                  className="min-h-[36px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="min-h-[36px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1 hover:bg-slate-50 dark:hover:bg-slate-800 shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Ajouter tranche</span>
                 </button>
               </div>
+              <p className="text-[11px] text-slate-500">
+                Barème annuel par part Congo : 0–615 000 (forfait 1 200 FCFA), 10 % jusqu’à 1 500 000, 15 % jusqu’à 3 500 000, 20 % jusqu’à 5 000 000, 30 % au-delà. Laissez « Forfait » vide pour appliquer le taux %.
+              </p>
+              <div className="hidden sm:grid sm:grid-cols-5 gap-2 text-[11px] font-medium text-slate-500 px-1">
+                <span>Min (FCFA)</span>
+                <span>Max (FCFA)</span>
+                <span>Taux (%)</span>
+                <span>Forfait fixe (optionnel)</span>
+                <span />
+              </div>
               <div className="space-y-2">
                 {parametres.baremeIrpp.map((t, idx) => (
-                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-start">
+                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-start">
                     <MontantFcfaInput
                       allowZero
                       value={irppBoundsStr[idx]?.min ?? String(t.min)}
@@ -777,6 +852,17 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
                       placeholder="Taux %"
                       className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono tabular-nums"
                     />
+                    <MontantFcfaInput
+                      allowZero
+                      value={irppBoundsStr[idx]?.forfait ?? (t.forfait !== undefined ? String(t.forfait) : '')}
+                      onChange={(val) => {
+                        setIrppBoundsStr((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, forfait: val } : item))
+                        );
+                      }}
+                      placeholder="Ex. 1200"
+                      className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                    />
                     <button
                       type="button"
                       onClick={() => removeTranche(idx)}
@@ -791,6 +877,36 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
               </div>
             </div>
           </section>
+
+          {isAdmin && (
+            <section className="bg-white dark:bg-slate-900 border border-red-200 dark:border-red-900/50 rounded-xl p-4 sm:p-6 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <h3 className="text-base font-semibold text-red-700 dark:text-red-300">
+                    Zone de test — Réinitialiser les données de test
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    Remet la trésorerie et la comptabilité à zéro (écritures caisse, écritures partie double, factures tiers, documents commerciaux, tiers). Les utilisateurs, salariés, plan SYSCOHADA et journal d’audit sont conservés.
+                    {isProd && ' (Désactivé en production.)'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={isProd}
+                  onClick={() => setShowResetModal(true)}
+                  className="min-h-[44px] px-4 py-2 rounded-lg border border-red-300 dark:border-red-800 bg-white dark:bg-slate-950 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-semibold inline-flex items-center gap-2 shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Réinitialiser les données de test</span>
+                </button>
+              </div>
+              {resetMsg && (
+                <div className="p-3 rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 text-xs text-emerald-800 dark:text-emerald-200">
+                  {resetMsg}
+                </div>
+              )}
+            </section>
+          )}
         </form>
       ) : (
         <div className="space-y-6">
@@ -1134,6 +1250,19 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
             </div>
           </div>
         </div>
+      )}
+      {showResetModal && isAdmin && entreprise && actor && (
+        <ResetTestDataModal
+          entrepriseId={entreprise.id}
+          entrepriseNom={entreprise.nom}
+          actor={actor}
+          onClose={() => setShowResetModal(false)}
+          onResetDone={(report) => {
+            setResetMsg(
+              `Données de test réinitialisées (${report.ecrituresSupprimees} écriture(s) caisse, ${report.ecrituresComptaSupprimees} écriture(s) partie double, ${report.facturesTiersSupprimees} facture(s), ${report.tiersSupprimes} tiers). Trésorerie à 0 FCFA.`
+            );
+          }}
+        />
       )}
     </div>
   );

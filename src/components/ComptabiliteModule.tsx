@@ -24,6 +24,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { BRAND_COLORS } from '../lib/colorCodes';
 import { validateMontantFCFA } from '../lib/fcfa';
+import { computeSoldesTresorerieFromPartieDouble } from '../lib/tresorerieGuard';
 import {
   assertBalancedDoubleEntry,
   CLASSES_SYSCOHADA,
@@ -253,6 +254,11 @@ export function ComptabiliteModule() {
     () => journaux.filter((j) => j.statut === 'Actif'),
     [journaux]
   );
+
+  const negativeTreasuryAccounts = useMemo(() => {
+    const soldes = computeSoldesTresorerieFromPartieDouble(ecritures);
+    return Array.from(soldes.values()).filter((acc) => acc.solde < 0);
+  }, [ecritures]);
 
   const ecrituresExercice = useMemo(() => {
     if (!selectedExercice) return [];
@@ -942,6 +948,24 @@ export function ComptabiliteModule() {
         >
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {negativeTreasuryAccounts.length > 0 && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 text-sm text-red-800 dark:text-red-200 flex items-start gap-2.5"
+        >
+          <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-semibold">Alerte solde de trésorerie négatif (écritures validées)</p>
+            <p className="text-xs leading-relaxed">
+              {negativeTreasuryAccounts
+                .map((acc) => `${acc.compteNumero} ${acc.label} : ${formatFCFA(acc.solde)}`)
+                .join(' · ')}
+              . Toute validation ou extourne aggravant ce découvert est désormais bloquée.
+            </p>
+          </div>
         </div>
       )}
 
@@ -1861,7 +1885,7 @@ export function ComptabiliteModule() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {(['admin', 'comptable', 'aide_comptable', 'auditeur', 'dg'] as UserRole[]).map((roleKey) => {
+                  {(['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg'] as UserRole[]).map((roleKey) => {
                     const rc = getComptaCapabilities(roleKey);
                     const meta = ROLE_META[roleKey];
                     const isMine = actor.role === roleKey;
