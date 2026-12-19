@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  formatDigitsWithSpaces,
   formatMontantInputPreviewFCFA,
   MONTANT_MIN_0_ERROR,
   MONTANT_MIN_1_ERROR,
+  stripMontantFormatting,
   validateMontantFCFA,
 } from '../lib/fcfa';
 
@@ -20,14 +22,24 @@ interface MontantFcfaInputProps {
   hidePreviewWhenZero?: boolean;
 }
 
-function normalizePastedMontant(raw: string): string {
-  const withoutUnitAndSpaces = raw
-    .trim()
-    .replace(/(?:fcfa|xaf)\s*$/i, '')
-    .replace(/[\s\u00A0\u202F]+/g, '');
-  // Si la valeur nettoyée ne contient que des chiffres, renvoyer la chaîne entière propre.
-  // Sinon (décimale, signe négatif, lettres), conserver la saisie pour afficher l'erreur explicite.
-  return /^\d+$/.test(withoutUnitAndSpaces) ? withoutUnitAndSpaces : raw;
+function normalizeMontantInput(raw: string): string {
+  const withoutUnitAndSpaces = stripMontantFormatting(raw);
+  if (!withoutUnitAndSpaces) return '';
+  // Si la valeur nettoyée ne contient que des chiffres, renvoyer la chaîne entière pure (sans zéros superflus devant).
+  // Sinon (décimale, signe négatif, lettres), conserver la saisie brute pour afficher l'erreur explicite.
+  if (/^\d+$/.test(withoutUnitAndSpaces)) {
+    return withoutUnitAndSpaces.replace(/^0+(?=\d)/, '');
+  }
+  return raw;
+}
+
+function toDisplayValue(raw: string): string {
+  const stripped = stripMontantFormatting(raw);
+  if (!stripped) return '';
+  if (/^\d+$/.test(stripped)) {
+    return formatDigitsWithSpaces(stripped);
+  }
+  return raw;
 }
 
 export function MontantFcfaInput({
@@ -53,6 +65,8 @@ export function MontantFcfaInput({
   const isInvalidNow =
     (hasVisibleValue && !validation.valid) ||
     (touched && required && !hasVisibleValue);
+
+  const displayValue = toDisplayValue(value);
 
   // Synchronise le message de validité HTML5 natif sans jamais déclencher de stepMismatch
   useEffect(() => {
@@ -85,17 +99,49 @@ export function MontantFcfaInput({
         disabled={disabled}
         aria-label={ariaLabel}
         aria-invalid={isInvalidNow || undefined}
-        value={value}
-        placeholder={placeholder ?? (allowZero ? '0' : 'Ex. 10000')}
+        value={displayValue}
+        placeholder={placeholder ?? (allowZero ? '0' : 'Ex. 10 000')}
         onChange={(e) => {
-          const next = normalizePastedMontant(e.target.value);
+          const rawInput = e.target.value;
+          const selStart = e.target.selectionStart ?? rawInput.length;
+          const digitsBeforeCursor = rawInput.slice(0, selStart).replace(/\D/g, '').length;
+
+          const next = normalizeMontantInput(rawInput);
+          const nextIsPureDigits = next === '' || /^\d+$/.test(next);
+
           const res = validateMontantFCFA(next, { allowZero });
           if ((next.trim().length > 0 && !res.valid) || (required && !next.trim())) {
             e.currentTarget.setCustomValidity(errMsg);
           } else {
             e.currentTarget.setCustomValidity('');
           }
+
           onChange(next);
+
+          if (nextIsPureDigits) {
+            const nextFormatted = formatDigitsWithSpaces(next);
+            const rawDigits = next.length;
+            const leadingZerosRemoved = Math.max(
+              0,
+              stripMontantFormatting(rawInput).length - rawDigits
+            );
+            const targetDigitIdx = Math.max(0, digitsBeforeCursor - leadingZerosRemoved);
+            requestAnimationFrame(() => {
+              const el = inputRef.current;
+              if (!el || document.activeElement !== el) return;
+              let seen = 0;
+              let pos = 0;
+              while (pos < nextFormatted.length && seen < targetDigitIdx) {
+                if (/\d/.test(nextFormatted[pos])) seen += 1;
+                pos += 1;
+              }
+              try {
+                el.setSelectionRange(pos, pos);
+              } catch {
+                // ignore selection errors
+              }
+            });
+          }
         }}
         onBlur={() => setTouched(true)}
         onInvalid={(e) => {

@@ -1102,24 +1102,30 @@ export async function generateOrUpdateMonthPaies(params: {
     const heuresSupNombre = salPres.reduce((s, p) => s + (p.heuresSup || 0), 0);
     const joursAbsence = salPres.filter((p) => p.statut === 'Absent').length;
 
-    const tauxHoraire = rem.salaireBase / 173.33;
+    const salaireBase = Math.round(rem.salaireBase || 0);
+    const indemniteLogement = Math.round(rem.indemniteLogement || 0);
+    const indemniteTransport = Math.round(rem.indemniteTransport || 0);
+    const primeFonction = Math.round(rem.primeFonction || 0);
+    const autresRetenues = Math.round(prev?.autresRetenues || 0);
+
+    const tauxHoraire = salaireBase / 173.33;
     const heuresSupMontant = Math.round(heuresSupNombre * tauxHoraire * 1.25);
-    const retenueAbsences = Math.round(joursAbsence * (rem.salaireBase / 26));
+    const retenueAbsences = Math.round(joursAbsence * (salaireBase / 26));
 
     const anneesAnc = calculateSeniorityYears(sal.dateEmbauche, mois);
     const pctAnciennete = anneesAnc >= 2 ? Math.min(25, anneesAnc) : 0;
-    const primeAnciennete = Math.round((rem.salaireBase * pctAnciennete) / 100);
+    const primeAnciennete = Math.round((salaireBase * pctAnciennete) / 100);
     const nombreParts = sal.nombreParts && sal.nombreParts >= 1 ? sal.nombreParts : 1;
 
     const calc = calculatePaieBreakdown({
-      salaireBase: rem.salaireBase,
-      indemniteLogement: rem.indemniteLogement,
-      indemniteTransport: rem.indemniteTransport,
-      primeFonction: rem.primeFonction,
+      salaireBase,
+      indemniteLogement,
+      indemniteTransport,
+      primeFonction,
       primeAnciennete,
       heuresSupMontant,
       retenueAbsences,
-      autresRetenues: prev?.autresRetenues || 0,
+      autresRetenues,
       nombreParts,
       parametres: entreprise.parametres,
     });
@@ -1137,17 +1143,17 @@ export async function generateOrUpdateMonthPaies(params: {
       departement: sal.departement,
       numeroCnss: sal.numeroCnss!.trim(),
       modePaiement: rem.modePaiement,
-      salaireBase: rem.salaireBase,
-      indemniteLogement: rem.indemniteLogement,
-      indemniteTransport: rem.indemniteTransport,
-      primeFonction: rem.primeFonction,
+      salaireBase,
+      indemniteLogement,
+      indemniteTransport,
+      primeFonction,
       primeAnciennete,
       heuresSupMontant,
       heuresSupNombre,
       retenueAbsences,
       joursAbsence,
       ...calc,
-      autresRetenues: prev?.autresRetenues || 0,
+      autresRetenues,
       comptabilise: false,
       ecritureId: '',
       dateComptabilisation: '',
@@ -1195,27 +1201,44 @@ export async function updateBulletinVariables(params: {
   if (paieAccess !== 'write' && paieAccess !== 'prepare') {
     throw new Error('Action refusée : votre rôle ne permet pas de modifier un bulletin de paie.');
   }
+  const primeAncCheck = validateMontantFCFA(params.primeAnciennete, { allowZero: true });
+  if (!primeAncCheck.valid) {
+    throw new Error(`Prime d’ancienneté : ${primeAncCheck.error}`);
+  }
+  const hsMontantCheck = validateMontantFCFA(params.heuresSupMontant, { allowZero: true });
+  if (!hsMontantCheck.valid) {
+    throw new Error(`Montant heures supplémentaires : ${hsMontantCheck.error}`);
+  }
+  const retenueAbsCheck = validateMontantFCFA(params.retenueAbsences, { allowZero: true });
+  if (!retenueAbsCheck.valid) {
+    throw new Error(`Retenue absences : ${retenueAbsCheck.error}`);
+  }
+  const autresRetenuesCheck = validateMontantFCFA(params.autresRetenues, { allowZero: true });
+  if (!autresRetenuesCheck.valid) {
+    throw new Error(`Autres retenues : ${autresRetenuesCheck.error}`);
+  }
+
   const calc = calculatePaieBreakdown({
-    salaireBase: bulletin.salaireBase,
-    indemniteLogement: bulletin.indemniteLogement,
-    indemniteTransport: bulletin.indemniteTransport,
-    primeFonction: bulletin.primeFonction,
-    primeAnciennete: params.primeAnciennete,
-    heuresSupMontant: params.heuresSupMontant,
-    retenueAbsences: params.retenueAbsences,
-    autresRetenues: params.autresRetenues,
+    salaireBase: Math.round(bulletin.salaireBase),
+    indemniteLogement: Math.round(bulletin.indemniteLogement),
+    indemniteTransport: Math.round(bulletin.indemniteTransport),
+    primeFonction: Math.round(bulletin.primeFonction),
+    primeAnciennete: primeAncCheck.value,
+    heuresSupMontant: hsMontantCheck.value,
+    retenueAbsences: retenueAbsCheck.value,
+    autresRetenues: autresRetenuesCheck.value,
     nombreParts: bulletin.nombreParts || 1,
     parametres: entreprise.parametres,
   });
 
   const batch = writeBatch(db);
   batch.update(doc(db, 'entreprises', entreprise.id, 'paies', bulletin.id), {
-    primeAnciennete: params.primeAnciennete,
+    primeAnciennete: primeAncCheck.value,
     heuresSupNombre: params.heuresSupNombre,
-    heuresSupMontant: params.heuresSupMontant,
+    heuresSupMontant: hsMontantCheck.value,
     joursAbsence: params.joursAbsence,
-    retenueAbsences: params.retenueAbsences,
-    autresRetenues: params.autresRetenues,
+    retenueAbsences: retenueAbsCheck.value,
+    autresRetenues: autresRetenuesCheck.value,
     ...calc,
     updatedAt: serverTimestamp(),
   });

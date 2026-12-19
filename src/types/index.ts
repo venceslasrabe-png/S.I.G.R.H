@@ -1261,15 +1261,15 @@ export function calculatePaieBreakdown(params: {
     params.heuresSupMontant;
 
   const salaireBrut = Math.max(0, Math.round(brutAvantRetenue - params.retenueAbsences));
-  const plafond = effectiveParams.plafondCnss > 0 ? effectiveParams.plafondCnss : salaireBrut;
-  const baseCnss = Math.min(salaireBrut, plafond);
+  const plafond = effectiveParams.plafondCnss > 0 ? Math.round(effectiveParams.plafondCnss) : salaireBrut;
+  const baseCnss = Math.round(Math.min(salaireBrut, plafond));
 
   const cnssSalarie = Math.round((baseCnss * effectiveParams.cnssSalariePct) / 100);
   const cnssEmployeur = Math.round((baseCnss * effectiveParams.cnssEmployeurPct) / 100);
 
-  const brutTaxable = Math.max(0, salaireBrut - cnssSalarie);
+  const brutTaxable = Math.max(0, Math.round(salaireBrut - cnssSalarie));
   const abattementIts = Math.round((brutTaxable * effectiveParams.abattementIrppPct) / 100);
-  const baseMensuelle = Math.max(0, brutTaxable - abattementIts);
+  const baseMensuelle = Math.max(0, Math.round(brutTaxable - abattementIts));
   const baseImposableIrpp = baseMensuelle;
 
   const rawParts = Number(params.nombreParts);
@@ -1279,7 +1279,7 @@ export function calculatePaieBreakdown(params: {
   const sorted = [...effectiveParams.baremeIrpp].sort((a, b) => a.min - b.min);
   const impotParTranche: ItsTrancheDetail[] = [];
 
-  let baseAnnuelle = baseMensuelle * 12;
+  let baseAnnuelle = Math.round(baseMensuelle * 12);
   let quotientFamilial = modeCalcul === 'annuel_par_part' ? Math.round(baseAnnuelle / nombreParts) : baseMensuelle;
   let impotParPartAnnuel = 0;
   let impotAnnuel = 0;
@@ -1295,11 +1295,11 @@ export function calculatePaieBreakdown(params: {
         const impotTranche = Math.round(forfait + impotPct);
         sumTranches += forfait + impotPct;
         impotParTranche.push({
-          min: tranche.min,
-          max: tranche.max,
+          min: Math.round(tranche.min),
+          max: Math.round(tranche.max),
           taux: tranche.taux,
           forfait,
-          baseImposee: taxableInTranche,
+          baseImposee: Math.round(taxableInTranche),
           impot: impotTranche,
         });
       }
@@ -1316,20 +1316,20 @@ export function calculatePaieBreakdown(params: {
         const impotTranche = (taxableInTranche * tranche.taux) / 100;
         sumMensuel += impotTranche;
         impotParTranche.push({
-          min: tranche.min,
-          max: tranche.max,
+          min: Math.round(tranche.min),
+          max: Math.round(tranche.max),
           taux: tranche.taux,
           forfait: 0,
-          baseImposee: taxableInTranche,
+          baseImposee: Math.round(taxableInTranche),
           impot: Math.round(impotTranche),
         });
       }
     }
     irpp = Math.round(sumMensuel);
-    impotAnnuel = irpp * 12;
+    impotAnnuel = Math.round(irpp * 12);
     impotParPartAnnuel = impotAnnuel;
     quotientFamilial = baseMensuelle;
-    baseAnnuelle = baseMensuelle * 12;
+    baseAnnuelle = Math.round(baseMensuelle * 12);
   }
 
   const itsDetail: ItsDetail = {

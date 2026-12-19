@@ -9,6 +9,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { validateMontantFCFA } from '../lib/fcfa';
 import {
   ModePaiement,
   ROLE_PERMISSIONS,
@@ -149,11 +150,29 @@ export async function saveSalarie(params: {
     updatedAt: now,
   };
 
+  const allowZeroSalaire = form.typeContrat === 'Stage';
+  const salaireBaseCheck = validateMontantFCFA(form.salaireBase, { allowZero: allowZeroSalaire });
+  if (!salaireBaseCheck.valid) {
+    throw new Error(`Salaire de base : ${salaireBaseCheck.error}`);
+  }
+  const logementCheck = validateMontantFCFA(form.indemniteLogement, { allowZero: true });
+  if (!logementCheck.valid) {
+    throw new Error(`Indemnité de logement : ${logementCheck.error}`);
+  }
+  const transportCheck = validateMontantFCFA(form.indemniteTransport, { allowZero: true });
+  if (!transportCheck.valid) {
+    throw new Error(`Indemnité de transport : ${transportCheck.error}`);
+  }
+  const primeCheck = validateMontantFCFA(form.primeFonction, { allowZero: true });
+  if (!primeCheck.valid) {
+    throw new Error(`Prime de fonction : ${primeCheck.error}`);
+  }
+
   const remFields = {
-    salaireBase: Math.max(0, Number(form.salaireBase) || 0),
-    indemniteLogement: Math.max(0, Number(form.indemniteLogement) || 0),
-    indemniteTransport: Math.max(0, Number(form.indemniteTransport) || 0),
-    primeFonction: Math.max(0, Number(form.primeFonction) || 0),
+    salaireBase: salaireBaseCheck.value,
+    indemniteLogement: logementCheck.value,
+    indemniteTransport: transportCheck.value,
+    primeFonction: primeCheck.value,
     modePaiement: form.modePaiement,
     banque: form.banque.trim(),
     rib: form.rib.trim(),

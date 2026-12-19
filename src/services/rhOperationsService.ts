@@ -9,6 +9,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { validateMontantFCFA } from '../lib/fcfa';
 import {
   Candidature,
   Conge,
@@ -201,13 +202,18 @@ export async function saveFormation(params: {
   const id = params.id || generateSafeId('frm');
   const now = serverTimestamp();
 
+  const budgetCheck = validateMontantFCFA(params.budget, { allowZero: true });
+  if (!budgetCheck.valid) {
+    throw new Error(`Budget formation : ${budgetCheck.error}`);
+  }
+
   const payload = {
     titre: params.titre.trim(),
     organisme: params.organisme.trim(),
     formateur: params.formateur.trim(),
     dateDebut: params.dateDebut,
     dateFin: params.dateFin,
-    budget: Math.max(0, Number(params.budget) || 0),
+    budget: budgetCheck.value,
     participantsIds: params.participantsIds,
     participantsNoms: params.participantsNoms,
     statut: params.statut,
@@ -424,6 +430,11 @@ export async function saveCandidature(params: {
   const id = params.id || generateSafeId('cnd');
   const now = serverTimestamp();
 
+  const pretentionCheck = validateMontantFCFA(params.pretentionSalariale, { allowZero: true });
+  if (!pretentionCheck.valid) {
+    throw new Error(`Prétention salariale : ${pretentionCheck.error}`);
+  }
+
   const payload = {
     nomComplet: params.nomComplet.trim(),
     posteVise: params.posteVise.trim(),
@@ -431,7 +442,7 @@ export async function saveCandidature(params: {
     telephone: params.telephone.trim(),
     email: params.email.trim(),
     source: params.source.trim(),
-    pretentionSalariale: Math.max(0, Number(params.pretentionSalariale) || 0),
+    pretentionSalariale: pretentionCheck.value,
     etape: params.etape,
     notes: params.notes.trim(),
     updatedAt: now,

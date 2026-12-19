@@ -895,7 +895,7 @@ export function CaisseModule() {
                   <MontantFcfaInput
                     value={eMontantStr}
                     onChange={setEMontantStr}
-                    placeholder="Ex. 10000"
+                    placeholder="Ex. 10 000"
                     className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                   />
                   {eType === 'Sortie' && (() => {

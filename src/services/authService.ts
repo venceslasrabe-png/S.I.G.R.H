@@ -31,6 +31,7 @@ import {
   handleFirestoreError,
   OperationType,
 } from '../lib/firebase';
+import { validateMontantFCFA } from '../lib/fcfa';
 import {
   DEFAULT_PARAMETRES,
   Entreprise,
@@ -771,6 +772,30 @@ export async function updateEntrepriseProfile(params: {
     parametres: EntrepriseParametres;
   };
 }): Promise<void> {
+  const plafondCheck = validateMontantFCFA(params.updates.parametres.plafondCnss, { allowZero: true });
+  if (!plafondCheck.valid) {
+    throw new Error(`Plafond CNSS : ${plafondCheck.error}`);
+  }
+  const validatedBareme = params.updates.parametres.baremeIrpp.map((t, idx) => {
+    const minCheck = validateMontantFCFA(t.min, { allowZero: true });
+    if (!minCheck.valid) {
+      throw new Error(`Tranche ITS ${idx + 1} (Min) : ${minCheck.error}`);
+    }
+    const maxCheck = validateMontantFCFA(t.max, { allowZero: true });
+    if (!maxCheck.valid) {
+      throw new Error(`Tranche ITS ${idx + 1} (Max) : ${maxCheck.error}`);
+    }
+    const nextT = { ...t, min: minCheck.value, max: maxCheck.value };
+    if (t.forfait !== undefined) {
+      const fCheck = validateMontantFCFA(t.forfait, { allowZero: true });
+      if (!fCheck.valid) {
+        throw new Error(`Tranche ITS ${idx + 1} (Forfait) : ${fCheck.error}`);
+      }
+      nextT.forfait = fCheck.value;
+    }
+    return nextT;
+  });
+
   const now = serverTimestamp();
   const batch = writeBatch(db);
   const updatePayload: Record<string, unknown> = {
@@ -785,7 +810,11 @@ export async function updateEntrepriseProfile(params: {
     banqueNom: (params.updates.banqueNom || '').trim(),
     ribIban: (params.updates.ribIban || '').trim(),
     conditionsPaiementDefaut: (params.updates.conditionsPaiementDefaut || 'comptant').trim(),
-    parametres: params.updates.parametres,
+    parametres: {
+      ...params.updates.parametres,
+      plafondCnss: plafondCheck.value,
+      baremeIrpp: validatedBareme,
+    },
     updatedAt: now,
   };
   if (params.updates.logoDataUrl !== undefined) {

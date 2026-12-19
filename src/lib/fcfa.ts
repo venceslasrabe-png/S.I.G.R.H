@@ -9,11 +9,32 @@ export interface MontantValidationResult {
   error?: string;
 }
 
-function sanitizeNumericSpaces(raw: string): string {
+export function stripMontantFormatting(raw: string): string {
   return raw
     .trim()
     .replace(/(?:fcfa|xaf)\s*$/i, '')
     .replace(/[\s\u00A0\u202F]+/g, '');
+}
+
+/**
+ * Arrondit un montant FCFA à l'entier le plus proche (le FCFA n'a pas de décimales).
+ */
+export function roundFCFA(value: number): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 0;
+  return Math.round(num);
+}
+
+/**
+ * Formate une chaîne composée uniquement de chiffres avec des espaces comme séparateurs de milliers.
+ * Ex. "50000" -> "50 000", "118000" -> "118 000", "0" -> "0".
+ */
+export function formatDigitsWithSpaces(digits: string): string {
+  const clean = digits.replace(/\D/g, '');
+  if (!clean) return '';
+  // Supprime les zéros de tête superflus sauf si la chaîne vaut "0"
+  const normalized = clean.replace(/^0+(?=\d)/, '');
+  return normalized.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 }
 
 /**
@@ -45,7 +66,7 @@ export function validateMontantFCFA(
     return { valid: true, value: raw };
   }
 
-  const trimmed = sanitizeNumericSpaces(raw);
+  const trimmed = stripMontantFormatting(raw);
   if (!trimmed) {
     return allowZero
       ? { valid: true, value: 0 }
@@ -73,7 +94,7 @@ export function formatMontantInputPreviewFCFA(
     if (!Number.isFinite(raw) || !Number.isInteger(raw) || raw < 0) return null;
     return formatFCFA(raw);
   }
-  const trimmed = sanitizeNumericSpaces(raw);
+  const trimmed = stripMontantFormatting(raw);
   if (!trimmed || !/^\d+$/.test(trimmed)) return null;
   const num = Number(trimmed);
   if (!Number.isSafeInteger(num)) return null;
