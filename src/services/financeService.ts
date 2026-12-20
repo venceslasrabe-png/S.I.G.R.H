@@ -820,9 +820,14 @@ export async function saveEcriture(params: {
   factureId?: string;
   compteContrepartie?: string;
   tauxTva?: number;
+  sourceModule?: 'caisse' | 'tiers';
 }): Promise<{ numeroPieceCompta: string }> {
-  const { entrepriseId, actor } = params;
-  if (ROLE_PERMISSIONS[actor.role].caisse !== 'write') {
+  const { entrepriseId, actor, sourceModule = 'caisse' } = params;
+  const isAllowed =
+    sourceModule === 'tiers'
+      ? ROLE_PERMISSIONS[actor.role].tiers === 'write'
+      : ROLE_PERMISSIONS[actor.role].caisse === 'write';
+  if (!isAllowed) {
     throw new Error('Action refusée : votre rôle ne permet pas de saisir ou modifier des opérations de trésorerie.');
   }
 
@@ -847,33 +852,39 @@ export async function saveEcriture(params: {
     assertEcritureTiersCoherence(params.type, targetTiers);
   }
 
+  const canSyncCompta = ROLE_PERMISSIONS[actor.role].comptabilite === 'write';
   const [ecrituresAll, context] = await Promise.all([
     listEcritures(entrepriseId),
-    ensureComptaAutoContext(entrepriseId, actor, params.dateOperation.slice(0, 4)),
+    canSyncCompta
+      ? ensureComptaAutoContext(entrepriseId, actor, params.dateOperation.slice(0, 4))
+      : Promise.resolve(null),
   ]);
-  const exercice = resolveOpenExerciceForDate(context.exercices, params.dateOperation);
+  const exercice = context
+    ? resolveOpenExerciceForDate(context.exercices, params.dateOperation)
+    : null;
 
   const isNew = !params.id;
   const id = params.id || generateSafeId('ecr');
   const now = serverTimestamp();
 
   const previousEcriture = !isNew ? ecrituresAll.find((e) => e.id === id) || null : null;
-  const prevAuto = !isNew
-    ? context.ecritures.find(
-        (e) => e.sourceRefId === id && !e.estExtourne && !e.extourneeParId
-      )
-    : undefined;
+  const prevAuto =
+    !isNew && context
+      ? context.ecritures.find(
+          (e) => e.sourceRefId === id && !e.estExtourne && !e.extourneeParId
+        )
+      : undefined;
 
-  if (!isNew && prevAuto && actor.role === 'caissier') {
+  if (!isNew && !canSyncCompta && previousEcriture?.ecritureComptaId) {
     throw new Error(
-      'Modification refusée : une opération de caisse déjà validée ne peut être modifiée/extournée que par un Comptable ou un Administrateur.'
+      'Modification refusée : une opération de caisse déjà reprise en Compta SYSCOHADA ne peut être modifiée/extournée que par un Comptable ou un Administrateur.'
     );
   }
 
   // Contrôle bloquant côté logique métier (création ET modification) : refus si découvert
   assertSufficientTreasuryForCaisseSave({
     ecrituresCaisse: ecrituresAll,
-    ecrituresPartieDouble: context.ecritures,
+    ecrituresPartieDouble: context ? context.ecritures : [],
     previousEcriture,
     previousAutoComptaId: prevAuto?.id,
     newType: params.type,
@@ -884,45 +895,57 @@ export async function saveEcriture(params: {
   const batch = writeBatch(db);
   const ref = doc(db, 'entreprises', entrepriseId, 'ecritures', id);
 
-  if (!isNew && prevAuto) {
-    appendAutoExtourneToBatch({
+  let autoEcritureId = '';
+  let autoNumeroPiece = '';
+  let compteContrepartie = (params.compteContrepartie || '').trim();
+
+  if (canSyncCompta && context && exercice) {
+    if (!isNew && prevAuto) {
+      appendAutoExtourneToBatch({
+        batch,
+        entrepriseId,
+        actor,
+        context,
+        ecritureOrigine: prevAuto,
+        motif: `Modification opération ${params.numeroPiece}`,
+        dateExtourne: params.dateOperation,
+      });
+    }
+
+    const entryInput = buildCaisseOrPaiementDoubleEntryInput({
+      type: params.type,
+      categorie: params.categorie.trim(),
+      modePaiement: params.modePaiement,
+      numeroPiece: params.numeroPiece.trim(),
+      libelle: params.libelle.trim(),
+      montant,
+      tauxTva: params.tauxTva,
+      tiers: targetTiers,
+      compteContrepartie: params.compteContrepartie,
+      comptesMap: context.comptesMap,
+    });
+
+    const autoEcriture = appendAutoEcritureToBatch({
       batch,
       entrepriseId,
       actor,
       context,
-      ecritureOrigine: prevAuto,
-      motif: `Modification opération ${params.numeroPiece}`,
-      dateExtourne: params.dateOperation,
+      exercice,
+      journalCode: entryInput.journalCode,
+      dateEcriture: params.dateOperation,
+      libelle: entryInput.libelle,
+      referenceExterne: entryInput.referenceExterne,
+      lignes: entryInput.lignes,
+      origine: entryInput.origine,
+      sourceRefId: id,
     });
+
+    autoEcritureId = autoEcriture.id;
+    autoNumeroPiece = autoEcriture.numeroPiece;
+    compteContrepartie = entryInput.compteContrepartie;
+  } else {
+    compteContrepartie = '';
   }
-
-  const entryInput = buildCaisseOrPaiementDoubleEntryInput({
-    type: params.type,
-    categorie: params.categorie.trim(),
-    modePaiement: params.modePaiement,
-    numeroPiece: params.numeroPiece.trim(),
-    libelle: params.libelle.trim(),
-    montant,
-    tauxTva: params.tauxTva,
-    tiers: targetTiers,
-    compteContrepartie: params.compteContrepartie,
-    comptesMap: context.comptesMap,
-  });
-
-  const autoEcriture = appendAutoEcritureToBatch({
-    batch,
-    entrepriseId,
-    actor,
-    context,
-    exercice,
-    journalCode: entryInput.journalCode,
-    dateEcriture: params.dateOperation,
-    libelle: entryInput.libelle,
-    referenceExterne: entryInput.referenceExterne,
-    lignes: entryInput.lignes,
-    origine: entryInput.origine,
-    sourceRefId: id,
-  });
 
   const payload = {
     dateOperation: params.dateOperation,
@@ -936,8 +959,8 @@ export async function saveEcriture(params: {
     tiersId: params.tiersId,
     tiersNom: params.tiersNom,
     factureId: params.factureId || '',
-    compteContrepartie: entryInput.compteContrepartie,
-    ecritureComptaId: autoEcriture.id,
+    compteContrepartie,
+    ecritureComptaId: autoEcritureId,
     modifieParNom: actor.nom,
     updatedAt: now,
   };
@@ -961,10 +984,14 @@ export async function saveEcriture(params: {
     acteurNom: actor.nom,
     acteurRole: actor.role,
     action: isNew ? 'CREATION' : 'MODIFICATION',
-    module: 'Caisse & Comptabilité',
+    module: 'Caisse & Trésorerie',
     cibleId: id,
     cibleLabel: `${payload.numeroPiece} — ${payload.libelle}`,
-    details: `${payload.type} · ${payload.montant} FCFA (${payload.modePaiement}) · Pièce partie double : ${autoEcriture.numeroPiece}`,
+    details: `${payload.type} · ${payload.montant} FCFA (${payload.modePaiement})${
+      autoNumeroPiece
+        ? ` · Pièce partie double : ${autoNumeroPiece}`
+        : ' · En attente de reprise comptable SYSCOHADA'
+    }`,
   });
 
   try {
@@ -973,7 +1000,7 @@ export async function saveEcriture(params: {
     handleFirestoreError(error, OperationType.WRITE, `entreprises/${entrepriseId}/ecritures/${id}`);
   }
 
-  return { numeroPieceCompta: autoEcriture.numeroPiece };
+  return { numeroPieceCompta: autoNumeroPiece };
 }
 
 export async function deleteEcriture(params: {
@@ -985,28 +1012,33 @@ export async function deleteEcriture(params: {
   if (ROLE_PERMISSIONS[actor.role].caisse !== 'write') {
     throw new Error('Action refusée : votre rôle ne permet pas de supprimer une écriture de trésorerie.');
   }
+  const canSyncCompta = ROLE_PERMISSIONS[actor.role].comptabilite === 'write';
   const [ecrituresAll, context] = await Promise.all([
     listEcritures(entrepriseId),
-    ensureComptaAutoContext(entrepriseId, actor, ecriture.dateOperation.slice(0, 4)),
+    canSyncCompta
+      ? ensureComptaAutoContext(entrepriseId, actor, ecriture.dateOperation.slice(0, 4))
+      : Promise.resolve(null),
   ]);
 
   // Empêche la suppression d'une entrée déjà dépensée qui rendrait la trésorerie négative
   assertSufficientTreasuryForCaisseDelete({
     ecrituresCaisse: ecrituresAll,
-    ecrituresPartieDouble: context.ecritures,
+    ecrituresPartieDouble: context ? context.ecritures : [],
     ecriture,
   });
 
-  const linkedAuto = context.ecritures.find(
-    (e) =>
-      (e.id === ecriture.ecritureComptaId || e.sourceRefId === ecriture.id) &&
-      !e.estExtourne &&
-      !e.extourneeParId
-  );
+  const linkedAuto = context
+    ? context.ecritures.find(
+        (e) =>
+          (e.id === ecriture.ecritureComptaId || e.sourceRefId === ecriture.id) &&
+          !e.estExtourne &&
+          !e.extourneeParId
+      )
+    : undefined;
 
   const batch = writeBatch(db);
   let extPiece = '';
-  if (linkedAuto) {
+  if (linkedAuto && context) {
     const ext = appendAutoExtourneToBatch({
       batch,
       entrepriseId,
@@ -1026,7 +1058,7 @@ export async function deleteEcriture(params: {
     acteurNom: actor.nom,
     acteurRole: actor.role,
     action: 'SUPPRESSION',
-    module: 'Caisse & Comptabilité',
+    module: 'Caisse & Trésorerie',
     cibleId: ecriture.id,
     cibleLabel: `${ecriture.numeroPiece} — ${ecriture.libelle}`,
     details: `Montant : ${ecriture.montant} FCFA${extPiece ? ` · Extourne générée : ${extPiece}` : ''}`,

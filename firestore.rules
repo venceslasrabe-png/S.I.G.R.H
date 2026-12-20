@@ -30,7 +30,7 @@ service cloud.firestore {
     }
 
     function isValidRole(role) {
-      return role in ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'rh', 'dg', 'dt', 'guerite'];
+      return role in ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'rh', 'dg', 'dt', 'magasinier', 'guerite'];
     }
 
     function isOptString(data, field, maxLen) {
@@ -868,8 +868,8 @@ service cloud.firestore {
             && data.updatedAt is timestamp;
         }
 
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
         allow create: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(docId)
@@ -924,8 +924,8 @@ service cloud.firestore {
             && data.updatedAt is timestamp;
         }
 
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
         allow create: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(docId)
@@ -977,8 +977,8 @@ service cloud.firestore {
             && data.updatedAt is timestamp;
         }
 
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
         allow create: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(docId)
@@ -1054,8 +1054,8 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/entreprises/$(entrepriseId)/exercices/$(data.exerciceId)).data.statut == 'Ouvert';
         }
 
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
 
         allow create: if isSignedIn()
           && isValidId(entrepriseId)
@@ -1065,11 +1065,6 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             hasRole(entrepriseId, ['admin', 'comptable'])
-            || (
-              hasRole(entrepriseId, ['caissier'])
-              && incoming().origine in ['CAISSE', 'PAIEMENT']
-              && incoming().estExtourne == false
-            )
             || (
               hasRole(entrepriseId, ['aide_comptable'])
               && incoming().statut == 'Brouillon'
@@ -1355,8 +1350,8 @@ service cloud.firestore {
             && data.createdAt == request.time;
         }
 
-        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
-        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'caissier', 'aide_comptable', 'auditeur', 'lecteur', 'dg']) && existing().entrepriseId == entrepriseId;
         allow create: if isSignedIn()
           && isValidId(entrepriseId)
           && isValidId(docId)
@@ -1364,6 +1359,422 @@ service cloud.firestore {
           && isValidRelance(incoming());
         allow update: if false;
         // Suppression réservée à l'admin pour la réinitialisation des données de test.
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && isAdmin(entrepriseId);
+      }
+
+      // 5.8 Stock et inventaire — Catalogue opérationnel NON sensible (sans coût moyen ni prix d'achat)
+      match /articles_stock/{articleId} {
+        function isValidArticleStock(data) {
+          return data.keys().hasAll([
+              'id', 'entrepriseId', 'reference', 'designation', 'categorie', 'unite',
+              'stockActuel', 'seuilAlerte', 'prixVenteHT', 'compteStock',
+              'actif', 'creeParUid', 'creeParNom', 'modifieParUid', 'modifieParNom',
+              'createdAt', 'updatedAt'
+            ])
+            && data.keys().hasOnly([
+              'id', 'entrepriseId', 'reference', 'designation', 'categorie', 'unite',
+              'stockActuel', 'seuilAlerte', 'prixVenteHT', 'compteStock',
+              'actif', 'creeParUid', 'creeParNom', 'modifieParUid', 'modifieParNom',
+              'createdAt', 'updatedAt'
+            ])
+            && isValidId(data.id) && data.id == articleId
+            && isValidId(data.entrepriseId) && data.entrepriseId == entrepriseId
+            && data.reference is string && data.reference.size() >= 1 && data.reference.size() <= 40
+            && data.designation is string && data.designation.size() >= 2 && data.designation.size() <= 160
+            && data.categorie is string && data.categorie.size() >= 1 && data.categorie.size() <= 60
+            && data.unite is string && data.unite.size() >= 1 && data.unite.size() <= 30
+            && data.stockActuel is number && data.stockActuel >= 0
+            && data.seuilAlerte is number && data.seuilAlerte >= 0
+            && data.prixVenteHT is int && data.prixVenteHT >= 0
+            && data.compteStock is string && data.compteStock.size() >= 2 && data.compteStock.size() <= 16
+            && data.actif is bool
+            && isValidId(data.creeParUid)
+            && data.creeParNom is string && data.creeParNom.size() >= 1 && data.creeParNom.size() <= 120
+            && isValidId(data.modifieParUid)
+            && data.modifieParNom is string && data.modifieParNom.size() >= 1 && data.modifieParNom.size() <= 120
+            && data.createdAt is timestamp
+            && data.updatedAt is timestamp;
+        }
+
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(articleId) && hasRole(entrepriseId, ['admin', 'comptable', 'magasinier', 'dg', 'dt', 'auditeur', 'lecteur']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'magasinier', 'dg', 'dt', 'auditeur', 'lecteur']) && existing().entrepriseId == entrepriseId;
+        allow create: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(articleId)
+          && hasRole(entrepriseId, ['admin', 'comptable', 'magasinier'])
+          && isValidArticleStock(incoming())
+          && incoming().creeParUid == request.auth.uid
+          && incoming().modifieParUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(articleId)
+          && hasRole(entrepriseId, ['admin', 'comptable', 'magasinier'])
+          && isValidArticleStock(incoming())
+          && incoming().id == existing().id
+          && incoming().entrepriseId == existing().entrepriseId
+          && incoming().creeParUid == existing().creeParUid
+          && incoming().creeParNom == existing().creeParNom
+          && incoming().createdAt == existing().createdAt
+          && incoming().modifieParUid == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(articleId) && isAdmin(entrepriseId);
+      }
+
+      // 5.8b Valorisation SENSIBLE des articles (CMUP, dernier prix d'achat) — Magasinier STRICTEMENT INTERDIT
+      match /articles_stock_valorisation/{articleId} {
+        function isValidArticleValorisation(data) {
+          return data.keys().hasAll(['articleId', 'entrepriseId', 'coutMoyen', 'dernierPrixAchat', 'updatedAt'])
+            && data.keys().hasOnly(['articleId', 'entrepriseId', 'coutMoyen', 'dernierPrixAchat', 'updatedAt'])
+            && isValidId(data.articleId) && data.articleId == articleId
+            && isValidId(data.entrepriseId) && data.entrepriseId == entrepriseId
+            && data.coutMoyen is int && data.coutMoyen >= 0
+            && data.dernierPrixAchat is int && data.dernierPrixAchat >= 0
+            && data.updatedAt is timestamp;
+        }
+
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(articleId) && hasRole(entrepriseId, ['admin', 'comptable', 'dg', 'dt', 'auditeur', 'lecteur']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'dg', 'dt', 'auditeur', 'lecteur']) && existing().entrepriseId == entrepriseId;
+        allow create: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(articleId)
+          && hasRole(entrepriseId, ['admin', 'comptable'])
+          && isValidArticleValorisation(incoming())
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(articleId)
+          && hasRole(entrepriseId, ['admin', 'comptable'])
+          && isValidArticleValorisation(incoming())
+          && incoming().articleId == existing().articleId
+          && incoming().entrepriseId == existing().entrepriseId
+          && incoming().updatedAt == request.time;
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(articleId) && isAdmin(entrepriseId);
+      }
+
+      // 5.9 Stock et inventaire — Journal opérationnel des mouvements avec validation à deux niveaux (sans prix d'achat, CMUP ni marge)
+      match /mouvements_stock/{mouvementId} {
+        function isValidMouvementStock(data) {
+          return data.keys().hasAll([
+              'id', 'entrepriseId', 'numero', 'dateMouvement', 'annee', 'sequence',
+              'articleId', 'articleRef', 'articleDesignation', 'type',
+              'quantite', 'stockAvant', 'stockApres', 'prixVenteUnitaire', 'montantVente',
+              'tiersId', 'tiersNom', 'reference', 'motif',
+              'creeParUid', 'creeParNom', 'createdAt'
+            ])
+            && data.keys().hasOnly([
+              'id', 'entrepriseId', 'numero', 'dateMouvement', 'annee', 'sequence',
+              'articleId', 'articleRef', 'articleDesignation', 'type',
+              'quantite', 'stockAvant', 'stockApres', 'prixVenteUnitaire', 'montantVente',
+              'tiersId', 'tiersNom', 'reference', 'motif',
+              'creeParUid', 'creeParNom', 'createdAt',
+              'statut', 'effetStockApplique', 'motifDecision',
+              'valideParUid', 'valideParNom', 'dateDecision',
+              'ecritureCaisseId', 'mouvementOrigineId', 'estContrepassation'
+            ])
+            && isValidId(data.id) && data.id == mouvementId
+            && isValidId(data.entrepriseId) && data.entrepriseId == entrepriseId
+            && data.numero is string && data.numero.size() >= 4 && data.numero.size() <= 40
+            && data.dateMouvement is string && data.dateMouvement.size() >= 8 && data.dateMouvement.size() <= 20
+            && data.annee is string && data.annee.matches('^[0-9]{4}$')
+            && data.sequence is int && data.sequence >= 1
+            && isValidId(data.articleId)
+            && data.articleRef is string && data.articleRef.size() >= 1 && data.articleRef.size() <= 40
+            && data.articleDesignation is string && data.articleDesignation.size() >= 1 && data.articleDesignation.size() <= 160
+            && data.type in ['ENTREE', 'SORTIE', 'AJUSTEMENT_PLUS', 'AJUSTEMENT_MOINS', 'INVENTAIRE']
+            && data.quantite is number && data.quantite != 0
+            && (data.type == 'INVENTAIRE' || data.quantite > 0)
+            && data.stockAvant is number && data.stockAvant >= 0
+            && data.stockApres is number && data.stockApres >= 0
+            && data.prixVenteUnitaire is int && data.prixVenteUnitaire >= 0
+            && data.montantVente is int && data.montantVente >= 0
+            && data.tiersId is string && data.tiersId.size() <= 128
+            && data.tiersNom is string && data.tiersNom.size() <= 160
+            && data.reference is string && data.reference.size() <= 80
+            && data.motif is string && data.motif.size() <= 250
+            && isValidId(data.creeParUid)
+            && data.creeParNom is string && data.creeParNom.size() >= 1 && data.creeParNom.size() <= 120
+            && data.createdAt is timestamp
+            && (!('statut' in data) || data.statut in ['Saisi', 'Validé', 'Refusé'])
+            && (!('effetStockApplique' in data) || data.effetStockApplique is bool)
+            && isOptString(data, 'motifDecision', 250)
+            && isOptString(data, 'valideParUid', 128)
+            && isOptString(data, 'valideParNom', 120)
+            && isOptString(data, 'dateDecision', 20)
+            && isOptString(data, 'ecritureCaisseId', 128)
+            && isOptString(data, 'mouvementOrigineId', 128)
+            && (!('estContrepassation' in data) || data.estContrepassation is bool);
+        }
+
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(mouvementId) && hasRole(entrepriseId, ['admin', 'comptable', 'magasinier', 'dg', 'dt', 'auditeur', 'lecteur']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'magasinier', 'dg', 'dt', 'auditeur', 'lecteur']) && existing().entrepriseId == entrepriseId;
+        allow create: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(mouvementId)
+          && isValidMouvementStock(incoming())
+          && incoming().creeParUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && (
+            (
+              hasRole(entrepriseId, ['admin', 'comptable'])
+              && (
+                (incoming().type == 'INVENTAIRE' && (!('statut' in incoming()) || incoming().statut == 'Validé'))
+                || (
+                  incoming().type in ['ENTREE', 'SORTIE', 'AJUSTEMENT_PLUS', 'AJUSTEMENT_MOINS']
+                  && incoming().statut == 'Saisi'
+                  && incoming().valideParUid == ''
+                  && incoming().ecritureCaisseId == ''
+                )
+              )
+            )
+            || (
+              hasRole(entrepriseId, ['magasinier'])
+              && incoming().type in ['ENTREE', 'SORTIE', 'AJUSTEMENT_PLUS', 'AJUSTEMENT_MOINS']
+              && incoming().statut == 'Saisi'
+              && incoming().valideParUid == ''
+              && incoming().ecritureCaisseId == ''
+            )
+          );
+        allow update: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(mouvementId)
+          && hasRole(entrepriseId, ['admin', 'comptable'])
+          && isValidMouvementStock(incoming())
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'statut', 'effetStockApplique', 'motifDecision',
+            'valideParUid', 'valideParNom', 'dateDecision', 'ecritureCaisseId'
+          ])
+          && (
+            // Migration non destructive des anciens mouvements sans champ statut -> Validé
+            (
+              !('statut' in existing())
+              && incoming().statut == 'Validé'
+            )
+            // Transition de validation ou de refus depuis Saisi uniquement (verrouillage après décision + séparation des tâches)
+            || (
+              existing().statut == 'Saisi'
+              && incoming().statut in ['Validé', 'Refusé']
+              && incoming().valideParUid == request.auth.uid
+              && (isAdmin(entrepriseId) || existing().creeParUid != request.auth.uid)
+              && (incoming().statut == 'Validé' || incoming().motifDecision.size() >= 2)
+            )
+          );
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(mouvementId) && isAdmin(entrepriseId);
+      }
+
+      // 5.9b Valorisation et marges SENSIBLES des mouvements — Magasinier STRICTEMENT INTERDIT
+      match /mouvements_stock_valorisation/{mouvementId} {
+        function isValidMouvementValorisation(data) {
+          return data.keys().hasAll([
+              'mouvementId', 'entrepriseId', 'articleId', 'type',
+              'prixAchatUnitaire', 'coutMoyenApres', 'montantCout', 'marge',
+              'valideParUid', 'valideParNom', 'updatedAt'
+            ])
+            && data.keys().hasOnly([
+              'mouvementId', 'entrepriseId', 'articleId', 'type',
+              'prixAchatUnitaire', 'coutMoyenApres', 'montantCout', 'marge',
+              'valideParUid', 'valideParNom', 'updatedAt'
+            ])
+            && isValidId(data.mouvementId) && data.mouvementId == mouvementId
+            && isValidId(data.entrepriseId) && data.entrepriseId == entrepriseId
+            && isValidId(data.articleId)
+            && data.type in ['ENTREE', 'SORTIE', 'AJUSTEMENT_PLUS', 'AJUSTEMENT_MOINS', 'INVENTAIRE']
+            && data.prixAchatUnitaire is int && data.prixAchatUnitaire >= 0
+            && data.coutMoyenApres is int && data.coutMoyenApres >= 0
+            && data.montantCout is int && data.montantCout >= 0
+            && data.marge is int
+            && isValidId(data.valideParUid) && data.valideParUid == request.auth.uid
+            && data.valideParNom is string && data.valideParNom.size() >= 1 && data.valideParNom.size() <= 120
+            && data.updatedAt is timestamp;
+        }
+
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(mouvementId) && hasRole(entrepriseId, ['admin', 'comptable', 'dg', 'dt', 'auditeur', 'lecteur']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'dg', 'dt', 'auditeur', 'lecteur']) && existing().entrepriseId == entrepriseId;
+        allow create: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(mouvementId)
+          && hasRole(entrepriseId, ['admin', 'comptable'])
+          && isValidMouvementValorisation(incoming())
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(mouvementId)
+          && hasRole(entrepriseId, ['admin', 'comptable'])
+          && isValidMouvementValorisation(incoming())
+          && incoming().mouvementId == existing().mouvementId
+          && incoming().entrepriseId == existing().entrepriseId
+          && incoming().updatedAt == request.time;
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(mouvementId) && isAdmin(entrepriseId);
+      }
+
+      // 5.10 Inventaire en deux temps — Écarts en attente de validation comptable (séparation des tâches)
+      match /inventaires_stock/{ecartId} {
+        function isValidInventaireEcart(data) {
+          return data.keys().hasAll([
+              'id', 'entrepriseId', 'lotId', 'dateComptage',
+              'articleId', 'articleRef', 'articleDesignation', 'unite',
+              'stockTheorique', 'stockPhysique', 'ecart', 'statut',
+              'motifComptage', 'saisiParUid', 'saisiParNom',
+              'motifDecision', 'valideParUid', 'valideParNom', 'dateDecision', 'mouvementId',
+              'createdAt', 'updatedAt'
+            ])
+            && data.keys().hasOnly([
+              'id', 'entrepriseId', 'lotId', 'dateComptage',
+              'articleId', 'articleRef', 'articleDesignation', 'unite',
+              'stockTheorique', 'stockPhysique', 'ecart', 'statut',
+              'motifComptage', 'saisiParUid', 'saisiParNom',
+              'motifDecision', 'valideParUid', 'valideParNom', 'dateDecision', 'mouvementId',
+              'createdAt', 'updatedAt'
+            ])
+            && isValidId(data.id) && data.id == ecartId
+            && isValidId(data.entrepriseId) && data.entrepriseId == entrepriseId
+            && data.lotId is string && data.lotId.size() >= 1 && data.lotId.size() <= 80
+            && data.dateComptage is string && data.dateComptage.size() >= 8 && data.dateComptage.size() <= 20
+            && isValidId(data.articleId)
+            && data.articleRef is string && data.articleRef.size() >= 1 && data.articleRef.size() <= 40
+            && data.articleDesignation is string && data.articleDesignation.size() >= 1 && data.articleDesignation.size() <= 160
+            && data.unite is string && data.unite.size() >= 1 && data.unite.size() <= 30
+            && data.stockTheorique is number && data.stockTheorique >= 0
+            && data.stockPhysique is number && data.stockPhysique >= 0
+            && data.ecart is number && data.ecart != 0
+            && data.statut in ['EN_ATTENTE', 'VALIDE', 'REFUSE']
+            && data.motifComptage is string && data.motifComptage.size() <= 250
+            && isValidId(data.saisiParUid)
+            && data.saisiParNom is string && data.saisiParNom.size() >= 1 && data.saisiParNom.size() <= 120
+            && data.motifDecision is string && data.motifDecision.size() <= 250
+            && data.valideParUid is string && data.valideParUid.size() <= 128
+            && data.valideParNom is string && data.valideParNom.size() <= 120
+            && data.dateDecision is string && data.dateDecision.size() <= 20
+            && data.mouvementId is string && data.mouvementId.size() <= 128
+            && data.createdAt is timestamp
+            && data.updatedAt is timestamp;
+        }
+
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(ecartId) && hasRole(entrepriseId, ['admin', 'comptable', 'magasinier', 'dg', 'dt', 'auditeur', 'lecteur']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'magasinier', 'dg', 'dt', 'auditeur', 'lecteur']) && existing().entrepriseId == entrepriseId;
+        allow create: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(ecartId)
+          && hasRole(entrepriseId, ['admin', 'comptable', 'magasinier'])
+          && isValidInventaireEcart(incoming())
+          && incoming().statut == 'EN_ATTENTE'
+          && incoming().saisiParUid == request.auth.uid
+          && incoming().valideParUid == ''
+          && incoming().mouvementId == ''
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(ecartId)
+          && hasRole(entrepriseId, ['admin', 'comptable'])
+          && (isAdmin(entrepriseId) || existing().saisiParUid != request.auth.uid)
+          && existing().statut == 'EN_ATTENTE'
+          && incoming().statut in ['VALIDE', 'REFUSE']
+          && isValidInventaireEcart(incoming())
+          && incoming().id == existing().id
+          && incoming().entrepriseId == existing().entrepriseId
+          && incoming().lotId == existing().lotId
+          && incoming().articleId == existing().articleId
+          && incoming().stockTheorique == existing().stockTheorique
+          && incoming().stockPhysique == existing().stockPhysique
+          && incoming().ecart == existing().ecart
+          && incoming().saisiParUid == existing().saisiParUid
+          && incoming().saisiParNom == existing().saisiParNom
+          && incoming().createdAt == existing().createdAt
+          && incoming().valideParUid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && (incoming().statut == 'VALIDE' || incoming().motifDecision.size() >= 2);
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(ecartId) && isAdmin(entrepriseId);
+      }
+
+      // 5.11 Demandes de changement de prix d'achat / CMUP — Magasinier STRICTEMENT INTERDIT
+      match /demandes_prix_achat/{demandeId} {
+        function isValidDemandePrixAchat(data) {
+          return data.keys().hasAll([
+              'id', 'entrepriseId', 'articleId', 'articleRef', 'articleDesignation',
+              'ancienPrixAchat', 'nouveauPrixAchat', 'ancienCmup', 'nouveauCmup',
+              'motif', 'statut', 'creeParUid', 'creeParNom',
+              'motifDecision', 'valideParUid', 'valideParNom', 'dateDecision',
+              'createdAt', 'updatedAt'
+            ])
+            && data.keys().hasOnly([
+              'id', 'entrepriseId', 'articleId', 'articleRef', 'articleDesignation',
+              'ancienPrixAchat', 'nouveauPrixAchat', 'ancienCmup', 'nouveauCmup',
+              'motif', 'statut', 'creeParUid', 'creeParNom',
+              'motifDecision', 'valideParUid', 'valideParNom', 'dateDecision',
+              'createdAt', 'updatedAt'
+            ])
+            && isValidId(data.id) && data.id == demandeId
+            && isValidId(data.entrepriseId) && data.entrepriseId == entrepriseId
+            && isValidId(data.articleId)
+            && data.articleRef is string && data.articleRef.size() >= 1 && data.articleRef.size() <= 40
+            && data.articleDesignation is string && data.articleDesignation.size() >= 1 && data.articleDesignation.size() <= 160
+            && data.ancienPrixAchat is int && data.ancienPrixAchat >= 0
+            && data.nouveauPrixAchat is int && data.nouveauPrixAchat >= 0
+            && data.ancienCmup is int && data.ancienCmup >= 0
+            && data.nouveauCmup is int && data.nouveauCmup >= 0
+            && data.motif is string && data.motif.size() <= 250
+            && data.statut in ['Saisi', 'Validé', 'Refusé']
+            && isValidId(data.creeParUid)
+            && data.creeParNom is string && data.creeParNom.size() >= 1 && data.creeParNom.size() <= 120
+            && data.motifDecision is string && data.motifDecision.size() <= 250
+            && data.valideParUid is string && data.valideParUid.size() <= 128
+            && data.valideParNom is string && data.valideParNom.size() <= 120
+            && data.dateDecision is string && data.dateDecision.size() <= 20
+            && data.createdAt is timestamp
+            && data.updatedAt is timestamp;
+        }
+
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(demandeId) && hasRole(entrepriseId, ['admin', 'comptable', 'dg', 'dt', 'auditeur', 'lecteur']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'dg', 'dt', 'auditeur', 'lecteur']) && existing().entrepriseId == entrepriseId;
+        allow create: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(demandeId)
+          && hasRole(entrepriseId, ['admin', 'comptable'])
+          && isValidDemandePrixAchat(incoming())
+          && incoming().statut == 'Saisi'
+          && incoming().creeParUid == request.auth.uid
+          && incoming().valideParUid == ''
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(demandeId)
+          && hasRole(entrepriseId, ['admin', 'comptable'])
+          && (isAdmin(entrepriseId) || existing().creeParUid != request.auth.uid)
+          && existing().statut == 'Saisi'
+          && incoming().statut in ['Validé', 'Refusé']
+          && isValidDemandePrixAchat(incoming())
+          && incoming().id == existing().id
+          && incoming().entrepriseId == existing().entrepriseId
+          && incoming().articleId == existing().articleId
+          && incoming().ancienPrixAchat == existing().ancienPrixAchat
+          && incoming().nouveauPrixAchat == existing().nouveauPrixAchat
+          && incoming().ancienCmup == existing().ancienCmup
+          && incoming().nouveauCmup == existing().nouveauCmup
+          && incoming().creeParUid == existing().creeParUid
+          && incoming().creeParNom == existing().creeParNom
+          && incoming().createdAt == existing().createdAt
+          && incoming().valideParUid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && (incoming().statut == 'Validé' || incoming().motifDecision.size() >= 2);
+        allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(demandeId) && isAdmin(entrepriseId);
+      }
+
+      // 5.12 Paramètres de délai de rappel de validation du stock
+      match /parametres_stock/{docId} {
+        allow get: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && hasRole(entrepriseId, ['admin', 'comptable', 'magasinier', 'dg', 'dt', 'auditeur', 'lecteur']);
+        allow list: if isSignedIn() && hasRole(entrepriseId, ['admin', 'comptable', 'magasinier', 'dg', 'dt', 'auditeur', 'lecteur']) && existing().entrepriseId == entrepriseId;
+        allow create, update: if isSignedIn()
+          && isValidId(entrepriseId)
+          && isValidId(docId)
+          && hasRole(entrepriseId, ['admin', 'comptable'])
+          && incoming().entrepriseId == entrepriseId
+          && incoming().delaiAlerteJours is int && incoming().delaiAlerteJours >= 1 && incoming().delaiAlerteJours <= 90
+          && incoming().modifieParUid == request.auth.uid
+          && incoming().modifieParNom is string && incoming().modifieParNom.size() >= 1 && incoming().modifieParNom.size() <= 120
+          && incoming().updatedAt == request.time;
         allow delete: if isSignedIn() && isValidId(entrepriseId) && isValidId(docId) && isAdmin(entrepriseId);
       }
 

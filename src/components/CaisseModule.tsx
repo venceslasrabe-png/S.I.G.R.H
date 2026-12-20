@@ -101,6 +101,12 @@ export function CaisseModule() {
   const isProd = isProductionEnvironment();
   const access = role ? ROLE_PERMISSIONS[role].caisse : 'none';
   const canWrite = access === 'write';
+  const canViewCompta = role ? ROLE_PERMISSIONS[role].comptabilite !== 'none' : false;
+  const canSyncCompta = role ? ROLE_PERMISSIONS[role].comptabilite === 'write' : false;
+  const canComptabiliserPaie = role
+    ? ROLE_PERMISSIONS[role].paie === 'write' || ROLE_PERMISSIONS[role].paie === 'accountant'
+    : false;
+  const canDelete = isAdmin || role === 'comptable';
 
   const loadData = useCallback(async () => {
     if (!session || access === 'none') return;
@@ -110,7 +116,9 @@ export function CaisseModule() {
       const [eList, tList, cptList] = await Promise.all([
         listEcritures(session.entreprise.id),
         listTiers(session.entreprise.id),
-        listComptesComptables(session.entreprise.id).catch(() => [] as CompteComptable[]),
+        canViewCompta
+          ? listComptesComptables(session.entreprise.id).catch(() => [] as CompteComptable[])
+          : Promise.resolve([] as CompteComptable[]),
       ]);
       setEcritures(eList);
       setTiers(tList);
@@ -120,7 +128,7 @@ export function CaisseModule() {
     } finally {
       setLoading(false);
     }
-  }, [session, access]);
+  }, [session, access, canViewCompta]);
 
   useEffect(() => {
     void loadData();
@@ -175,7 +183,7 @@ export function CaisseModule() {
   if (!session || access === 'none') {
     return (
       <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm">
-        Vous n’avez pas accès au module Caisse et Comptabilité.
+        Vous n’avez pas accès au module Caisse &amp; Trésorerie.
       </div>
     );
   }
@@ -248,12 +256,14 @@ export function CaisseModule() {
         tiersId: selectedTiers?.id || '',
         tiersNom: selectedTiers?.nom || '',
         tiersObj: selectedTiers,
-        compteContrepartie: selectedTiers ? undefined : eCompteContrepartie,
-        tauxTva: selectedTiers ? 0 : eTauxTva,
+        compteContrepartie: canSyncCompta && !selectedTiers ? eCompteContrepartie : undefined,
+        tauxTva: canSyncCompta && !selectedTiers ? eTauxTva : 0,
       });
       setShowForm(false);
       setInfoMsg(
-        `Opération ${ePiece} enregistrée et comptabilisée en partie double (pièce ${res.numeroPieceCompta}).`
+        res.numeroPieceCompta
+          ? `Opération ${ePiece} enregistrée et comptabilisée en partie double (pièce ${res.numeroPieceCompta}).`
+          : `Opération ${ePiece} enregistrée dans le journal de Caisse & Trésorerie (en attente de reprise comptable SYSCOHADA).`
       );
       await loadData();
     } catch (err) {
@@ -264,7 +274,7 @@ export function CaisseModule() {
   };
 
   const handleComptabiliserPaie = async () => {
-    if (!canWrite || !moisFilter) return;
+    if (!canComptabiliserPaie || !moisFilter) return;
     setError(null);
     setInfoMsg(null);
     setComptabilising(true);
@@ -286,7 +296,7 @@ export function CaisseModule() {
   };
 
   const handleDelete = async () => {
-    if (!canWrite || !confirmDelete) return;
+    if (!canDelete || !confirmDelete) return;
     setError(null);
     setInfoMsg(null);
     try {
@@ -327,10 +337,12 @@ export function CaisseModule() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-            Caisse &amp; Comptabilité
+            Caisse &amp; Trésorerie
           </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Journal des mouvements en FCFA, trésorerie multi-modes, comptabilisation paie et reçus PDF.
+            {canComptabiliserPaie
+              ? 'Journal des mouvements en FCFA, trésorerie multi-modes, comptabilisation paie et reçus PDF.'
+              : 'Journal des encaissements et décaissements en FCFA, trésorerie multi-modes et reçus PDF.'}
           </p>
         </div>
 
@@ -351,26 +363,26 @@ export function CaisseModule() {
               <span>Réinitialiser les données de test</span>
             </button>
           )}
+          {canComptabiliserPaie && (
+            <button
+              type="button"
+              disabled={comptabilising || !moisFilter}
+              onClick={() => void handleComptabiliserPaie()}
+              className={`min-h-[44px] px-3.5 py-2 rounded-lg text-sm font-medium inline-flex items-center gap-2 disabled:opacity-50 ${BRAND_COLORS.secondaryOutlineBtn}`}
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{comptabilising ? 'Traitement...' : `Comptabiliser paie ${moisFilter ? getMonthLabelFR(moisFilter) : ''}`}</span>
+            </button>
+          )}
           {canWrite && (
-            <>
-              <button
-                type="button"
-                disabled={comptabilising || !moisFilter}
-                onClick={() => void handleComptabiliserPaie()}
-                className={`min-h-[44px] px-3.5 py-2 rounded-lg text-sm font-medium inline-flex items-center gap-2 disabled:opacity-50 ${BRAND_COLORS.secondaryOutlineBtn}`}
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>{comptabilising ? 'Traitement...' : `Comptabiliser paie ${moisFilter ? getMonthLabelFR(moisFilter) : ''}`}</span>
-              </button>
-              <button
-                type="button"
-                onClick={openCreate}
-                className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium inline-flex items-center gap-2 ${BRAND_COLORS.primaryBtn}`}
-              >
-                <Plus className="w-4 h-4" />
-                <span>Nouvelle écriture</span>
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={openCreate}
+              className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium inline-flex items-center gap-2 ${BRAND_COLORS.primaryBtn}`}
+            >
+              <Plus className="w-4 h-4" />
+              <span>Nouvelle opération</span>
+            </button>
           )}
         </div>
       </div>
@@ -572,7 +584,7 @@ export function CaisseModule() {
               <div className="p-6 text-center text-sm text-slate-500">Chargement...</div>
             ) : filtered.length === 0 ? (
               <div className="p-6 text-center text-sm text-slate-500">
-                Aucune écriture comptable sur cette période.
+                Aucune opération de caisse sur cette période.
               </div>
             ) : (
               filtered.map((e) => (
@@ -614,25 +626,29 @@ export function CaisseModule() {
                       <Receipt className="w-4 h-4" />
                       <span>Reçu PDF</span>
                     </button>
-                    {canWrite && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => openEdit(e)}
-                          aria-label="Modifier l'écriture"
-                          className="min-h-[40px] min-w-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 inline-flex items-center justify-center"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDelete(e)}
-                          aria-label="Supprimer l'écriture"
-                          className="min-h-[40px] min-w-[40px] px-2.5 rounded-lg border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 inline-flex items-center justify-center"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </>
+                    {canWrite && (canSyncCompta || !e.ecritureComptaId) ? (
+                      <button
+                        type="button"
+                        onClick={() => openEdit(e)}
+                        aria-label="Modifier l'opération"
+                        className="min-h-[40px] min-w-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 inline-flex items-center justify-center"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                    ) : canWrite && e.ecritureComptaId ? (
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-2">
+                        Comptabilisée
+                      </span>
+                    ) : null}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(e)}
+                        aria-label="Supprimer l'opération"
+                        className="min-h-[40px] min-w-[40px] px-2.5 rounded-lg border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 inline-flex items-center justify-center"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     )}
                   </div>
                 </div>
@@ -662,7 +678,7 @@ export function CaisseModule() {
                 ) : filtered.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-8 text-center text-slate-500">
-                      Aucune écriture comptable sur cette période.
+                      Aucune opération de caisse sur cette période.
                     </td>
                   </tr>
                 ) : (
@@ -708,23 +724,29 @@ export function CaisseModule() {
                             <Receipt className="w-4 h-4" />
                             <span className="hidden sm:inline">Reçu PDF</span>
                           </button>
-                          {canWrite && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => openEdit(e)}
-                                className="min-h-[40px] min-w-[40px] px-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center"
-                              >
-                                <Edit2 className="w-4 h-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDelete(e)}
-                                className="min-h-[40px] min-w-[40px] px-2 rounded-lg text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center justify-center"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </>
+                          {canWrite && (canSyncCompta || !e.ecritureComptaId) ? (
+                            <button
+                              type="button"
+                              onClick={() => openEdit(e)}
+                              aria-label="Modifier l'opération"
+                              className="min-h-[40px] min-w-[40px] px-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                          ) : canWrite && e.ecritureComptaId ? (
+                            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-2">
+                              Comptabilisée
+                            </span>
+                          ) : null}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDelete(e)}
+                              aria-label="Supprimer l'opération"
+                              className="min-h-[40px] min-w-[40px] px-2 rounded-lg text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center justify-center"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           )}
                         </div>
                       </td>
@@ -800,7 +822,7 @@ export function CaisseModule() {
           <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-semibold">
-                {eId ? 'Modifier l’écriture' : 'Nouvelle écriture comptable'}
+                {eId ? 'Modifier l’opération de caisse' : 'Nouvelle opération de caisse'}
               </h3>
               <button
                 type="button"
@@ -949,8 +971,8 @@ export function CaisseModule() {
                 })()}
               </div>
 
-              {/* Imputation SYSCOHADA automatique */}
-              {(() => {
+              {/* Imputation SYSCOHADA automatique (affichée uniquement pour les rôles ayant accès à la Compta SYSCOHADA) */}
+              {canSyncCompta && (() => {
                 const treso = resolveTresorerieMapping(eMode);
                 const sel = tiers.find((t) => t.id === eTiersId);
                 const fallbackAccounts = Array.from(

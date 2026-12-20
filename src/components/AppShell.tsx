@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Award,
   BookOpen,
+  Boxes,
   Briefcase,
   Building2,
   CalendarDays,
@@ -47,6 +48,7 @@ export const NAV_ITEMS: NavItemConfig[] = [
   { id: 'paie', label: 'Paie & Bulletins', shortLabel: 'Paie', icon: FileSpreadsheet, implemented: true },
   { id: 'tiers', label: 'Clients & Fournisseurs', shortLabel: 'Tiers', icon: Building2, implemented: true },
   { id: 'ventes_achats', label: 'Ventes, Achats & TVA', shortLabel: 'Ventes/TVA', icon: FileText, implemented: true },
+  { id: 'stock', label: 'Stock & Inventaire', shortLabel: 'Stock', icon: Boxes, implemented: true },
   { id: 'caisse', label: 'Caisse & Trésorerie', shortLabel: 'Caisse', icon: Wallet, implemented: true },
   { id: 'comptabilite', label: 'Compta SYSCOHADA', shortLabel: 'Compta', icon: BookOpen, implemented: true },
   { id: 'guerite', label: 'Guérite', shortLabel: 'Guérite', icon: Shield, implemented: true },

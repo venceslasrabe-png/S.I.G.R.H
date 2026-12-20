@@ -59,6 +59,7 @@ export const ROLE_COLOR_CLASSES: Record<UserRole, string> = {
   rh: 'text-sky-700 dark:text-sky-400',
   dg: 'text-violet-700 dark:text-violet-400',
   dt: 'text-teal-700 dark:text-teal-400',
+  magasinier: 'text-cyan-700 dark:text-cyan-400',
   guerite: 'text-[#c2410c] dark:text-orange-400',
 };
 

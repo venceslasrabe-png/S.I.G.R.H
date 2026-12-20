@@ -976,6 +976,163 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["annee", "entrepriseId", "DEVIS", "FACTURE_VENTE", "AVOIR_VENTE", "BON_COMMANDE", "FACTURE_ACHAT", "AVOIR_ACHAT"]
+    },
+    "ArticleStock": {
+      "title": "ArticleStock",
+      "description": "Données opérationnelles non sensibles d'un article (quantités, seuil, prix de vente HT). Les prix d'achat et CMUP sont isolés dans articles_stock_valorisation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reference": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "designation": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "categorie": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "unite": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "stockActuel": { "type": "number" },
+        "seuilAlerte": { "type": "number" },
+        "prixVenteHT": { "type": "number" },
+        "compteStock": { "type": "string", "minLength": 2, "maxLength": 16 },
+        "actif": { "type": "boolean" },
+        "creeParUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "creeParNom": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "modifieParUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "modifieParNom": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "reference", "designation", "categorie", "unite", "stockActuel", "seuilAlerte", "prixVenteHT", "compteStock", "actif", "creeParUid", "creeParNom", "modifieParUid", "modifieParNom"]
+    },
+    "ArticleStockValorisation": {
+      "title": "ArticleStockValorisation",
+      "description": "Données sensibles de valorisation d'un article (CMUP, dernier prix d'achat). Interdit au rôle Magasinier.",
+      "type": "object",
+      "properties": {
+        "articleId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "coutMoyen": { "type": "number" },
+        "dernierPrixAchat": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["articleId", "entrepriseId", "coutMoyen", "dernierPrixAchat"]
+    },
+    "MouvementStock": {
+      "title": "MouvementStock",
+      "description": "Historique opérationnel immuable des mouvements de stock (sans prix d'achat, CMUP ni marge).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "numero": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "dateMouvement": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "annee": { "type": "string", "minLength": 4, "maxLength": 4 },
+        "sequence": { "type": "number" },
+        "articleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "articleRef": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "articleDesignation": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "type": { "type": "string", "enum": ["ENTREE", "SORTIE", "AJUSTEMENT_PLUS", "AJUSTEMENT_MOINS", "INVENTAIRE"] },
+        "quantite": { "type": "number" },
+        "stockAvant": { "type": "number" },
+        "stockApres": { "type": "number" },
+        "prixVenteUnitaire": { "type": "number" },
+        "montantVente": { "type": "number" },
+        "tiersId": { "type": "string", "maxLength": 128 },
+        "tiersNom": { "type": "string", "maxLength": 160 },
+        "reference": { "type": "string", "maxLength": 80 },
+        "motif": { "type": "string", "maxLength": 250 },
+        "creeParUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "creeParNom": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "numero", "dateMouvement", "annee", "sequence", "articleId", "articleRef", "articleDesignation", "type", "quantite", "stockAvant", "stockApres", "prixVenteUnitaire", "montantVente", "tiersId", "tiersNom", "reference", "motif", "creeParUid", "creeParNom"]
+    },
+    "MouvementStockValorisation": {
+      "title": "MouvementStockValorisation",
+      "description": "Données sensibles de valorisation d'un mouvement (prix d'achat, CMUP après mouvement, marge). Interdit au rôle Magasinier.",
+      "type": "object",
+      "properties": {
+        "mouvementId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "articleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["ENTREE", "SORTIE", "AJUSTEMENT_PLUS", "AJUSTEMENT_MOINS", "INVENTAIRE"] },
+        "prixAchatUnitaire": { "type": "number" },
+        "coutMoyenApres": { "type": "number" },
+        "montantCout": { "type": "number" },
+        "marge": { "type": "number" },
+        "valideParUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "valideParNom": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mouvementId", "entrepriseId", "articleId", "type", "prixAchatUnitaire", "coutMoyenApres", "montantCout", "marge", "valideParUid", "valideParNom"]
+    },
+    "InventaireEcart": {
+      "title": "InventaireEcart",
+      "description": "Écart d'inventaire physique en deux temps : saisi EN_ATTENTE par le Magasinier, puis validé ou refusé par le Comptable ou l'Administrateur.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lotId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "dateComptage": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "articleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "articleRef": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "articleDesignation": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "unite": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "stockTheorique": { "type": "number" },
+        "stockPhysique": { "type": "number" },
+        "ecart": { "type": "number" },
+        "statut": { "type": "string", "enum": ["EN_ATTENTE", "VALIDE", "REFUSE"] },
+        "motifComptage": { "type": "string", "maxLength": 250 },
+        "saisiParUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "saisiParNom": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "motifDecision": { "type": "string", "maxLength": 250 },
+        "valideParUid": { "type": "string", "maxLength": 128 },
+        "valideParNom": { "type": "string", "maxLength": 120 },
+        "dateDecision": { "type": "string", "maxLength": 20 },
+        "mouvementId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "lotId", "dateComptage", "articleId", "articleRef", "articleDesignation", "unite", "stockTheorique", "stockPhysique", "ecart", "statut", "motifComptage", "saisiParUid", "saisiParNom", "motifDecision", "valideParUid", "valideParNom", "dateDecision", "mouvementId"]
+    },
+    "DemandePrixAchat": {
+      "title": "DemandePrixAchat",
+      "description": "Demande de modification de prix d'achat ou CMUP en attente de validation (interdite au rôle Magasinier).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "articleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "articleRef": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "articleDesignation": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "ancienPrixAchat": { "type": "number" },
+        "nouveauPrixAchat": { "type": "number" },
+        "ancienCmup": { "type": "number" },
+        "nouveauCmup": { "type": "number" },
+        "motif": { "type": "string", "maxLength": 250 },
+        "statut": { "type": "string", "enum": ["Saisi", "Validé", "Refusé"] },
+        "creeParUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "creeParNom": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "motifDecision": { "type": "string", "maxLength": 250 },
+        "valideParUid": { "type": "string", "maxLength": 128 },
+        "valideParNom": { "type": "string", "maxLength": 120 },
+        "dateDecision": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entrepriseId", "articleId", "articleRef", "articleDesignation", "ancienPrixAchat", "nouveauPrixAchat", "ancienCmup", "nouveauCmup", "motif", "statut", "creeParUid", "creeParNom", "motifDecision", "valideParUid", "valideParNom", "dateDecision"]
+    },
+    "ParametresStock": {
+      "title": "ParametresStock",
+      "description": "Paramètres de rappel de validation du module Stock (délai en jours).",
+      "type": "object",
+      "properties": {
+        "entrepriseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "delaiAlerteJours": { "type": "integer" },
+        "modifieParUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "modifieParNom": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entrepriseId", "delaiAlerteJours", "modifieParUid", "modifieParNom"]
     }
   },
   "firestore": {
@@ -1074,6 +1231,34 @@
     "/entreprises/{entrepriseId}/compteurs_compta/{annee}": {
       "schema": { "$ref": "#/entities/CompteurComptaAnnuel" },
       "description": "Compteurs annuels séquentiels de numérotation commerciale"
+    },
+    "/entreprises/{entrepriseId}/articles_stock/{articleId}": {
+      "schema": { "$ref": "#/entities/ArticleStock" },
+      "description": "Catalogue opérationnel des articles (quantités, seuil, prix de vente HT — sans valorisation)"
+    },
+    "/entreprises/{entrepriseId}/articles_stock_valorisation/{articleId}": {
+      "schema": { "$ref": "#/entities/ArticleStockValorisation" },
+      "description": "Valorisation sensible (CMUP, prix d'achat) — accès interdit au rôle Magasinier"
+    },
+    "/entreprises/{entrepriseId}/mouvements_stock/{mouvementId}": {
+      "schema": { "$ref": "#/entities/MouvementStock" },
+      "description": "Journal opérationnel immuable des mouvements de stock"
+    },
+    "/entreprises/{entrepriseId}/mouvements_stock_valorisation/{mouvementId}": {
+      "schema": { "$ref": "#/entities/MouvementStockValorisation" },
+      "description": "Valorisation et marges des mouvements — accès interdit au rôle Magasinier"
+    },
+    "/entreprises/{entrepriseId}/inventaires_stock/{ecartId}": {
+      "schema": { "$ref": "#/entities/InventaireEcart" },
+      "description": "Écarts d'inventaire physique en attente de validation comptable"
+    },
+    "/entreprises/{entrepriseId}/demandes_prix_achat/{demandeId}": {
+      "schema": { "$ref": "#/entities/DemandePrixAchat" },
+      "description": "Demandes de changement de prix d'achat / CMUP soumises à validation — accès interdit au rôle Magasinier"
+    },
+    "/entreprises/{entrepriseId}/parametres_stock/{docId}": {
+      "schema": { "$ref": "#/entities/ParametresStock" },
+      "description": "Paramètres de délai d'alerte de validation du stock"
     },
     "/entreprises/{entrepriseId}/paies/{bulletinId}": {
       "schema": { "$ref": "#/entities/BulletinPaie" },

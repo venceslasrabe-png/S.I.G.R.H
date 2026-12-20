@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Award,
   BookOpen,
+  Boxes,
   Briefcase,
   Building2,
   CalendarDays,
@@ -30,11 +31,22 @@ import {
 } from '../services/rhOperationsService';
 import { listSalaries } from '../services/salarieService';
 import {
+  canReadStockValorisation,
+  computeStockKpis,
+  getEffectiveMouvementStatut,
+  listArticlesStock,
+  listDemandesPrixAchat,
+  listInventairesEcarts,
+  listMouvementsStock,
+} from '../services/stockService';
+import {
+  ArticleStock,
   BulletinPaie,
   calculatePaieBreakdown,
   calculateSeniorityYears,
   Candidature,
   Conge,
+  DemandePrixAchat,
   Departement,
   EcritureComptable,
   EtapeRecrutement,
@@ -43,7 +55,9 @@ import {
   getCurrentMonthISO,
   getMonthLabelFR,
   getTodayISO,
+  InventaireEcart,
   ModuleId,
+  MouvementStock,
   PassageGuerite,
   Presence,
   ROLE_META,
@@ -155,6 +169,10 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
   const [paies, setPaies] = useState<BulletinPaie[]>([]);
   const [tiers, setTiers] = useState<Tiers[]>([]);
   const [passages, setPassages] = useState<PassageGuerite[]>([]);
+  const [articlesStock, setArticlesStock] = useState<ArticleStock[]>([]);
+  const [mouvementsStock, setMouvementsStock] = useState<MouvementStock[]>([]);
+  const [ecartsStock, setEcartsStock] = useState<InventaireEcart[]>([]);
+  const [demandesPrixStock, setDemandesPrixStock] = useState<DemandePrixAchat[]>([]);
   const [loading, setLoading] = useState(true);
 
   const role = session?.utilisateur.role;
@@ -162,6 +180,7 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
   const canViewSalaryNumbers = Boolean(
     perms && (perms.salaries === 'write' || perms.salaries === 'read')
   );
+  const canViewStockVal = role ? canReadStockValorisation(role) : false;
 
   useEffect(() => {
     if (!session || !perms) {
@@ -261,6 +280,40 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
           .catch(() => {})
       );
     }
+    if (perms.stock !== 'none') {
+      tasks.push(
+        listArticlesStock(entId, canViewStockVal)
+          .then((res) => {
+            if (mounted) setArticlesStock(res);
+          })
+          .catch(() => {})
+      );
+      tasks.push(
+        listMouvementsStock(entId, canViewStockVal)
+          .then((res) => {
+            if (mounted) setMouvementsStock(res);
+          })
+          .catch(() => {})
+      );
+      tasks.push(
+        listInventairesEcarts(entId)
+          .then((res) => {
+            if (mounted) setEcartsStock(res);
+          })
+          .catch(() => {})
+      );
+      if (canViewStockVal) {
+        tasks.push(
+          listDemandesPrixAchat(entId)
+            .then((res) => {
+              if (mounted) setDemandesPrixStock(res);
+            })
+            .catch(() => {})
+        );
+      } else {
+        setDemandesPrixStock([]);
+      }
+    }
 
     let unsubGuerite: (() => void) | undefined;
     if (perms.guerite !== 'none') {
@@ -277,7 +330,7 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
       mounted = false;
       if (unsubGuerite) unsubGuerite();
     };
-  }, [session, perms, canViewSalaryNumbers]);
+  }, [session, perms, canViewSalaryNumbers, canViewStockVal]);
 
   const moisCourant = getCurrentMonthISO();
   const today = getTodayISO();
@@ -531,6 +584,38 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
     currentYear,
   ]);
 
+  const currentUid = session?.utilisateur.uid || '';
+  const stockStats = useMemo(() => {
+    const k = computeStockKpis(articlesStock, mouvementsStock, false);
+    const mouvementsSaisis = mouvementsStock.filter(
+      (m) => getEffectiveMouvementStatut(m) === 'Saisi'
+    ).length;
+    const ecartsAttente = ecartsStock.filter((e) => e.statut === 'EN_ATTENTE').length;
+    const demandesPrixAttente = canViewStockVal
+      ? demandesPrixStock.filter((d) => d.statut === 'Saisi').length
+      : 0;
+    const totalAValider = mouvementsSaisis + ecartsAttente + demandesPrixAttente;
+    const mesRefus =
+      mouvementsStock.filter(
+        (m) => m.creeParUid === currentUid && getEffectiveMouvementStatut(m) === 'Refusé'
+      ).length +
+      ecartsStock.filter((e) => e.saisiParUid === currentUid && e.statut === 'REFUSE').length;
+    const totalUnites = articlesStock
+      .filter((a) => a.actif)
+      .reduce((sum, a) => sum + (Number(a.stockActuel) || 0), 0);
+    return {
+      nbArticles: k.nbArticles,
+      nbAlerte: k.nbAlerte,
+      nbMouvements: mouvementsStock.length,
+      mouvementsSaisis,
+      ecartsAttente,
+      demandesPrixAttente,
+      totalAValider,
+      mesRefus,
+      totalUnites: Math.round(totalUnites * 1000) / 1000,
+    };
+  }, [articlesStock, mouvementsStock, ecartsStock, demandesPrixStock, canViewStockVal, currentUid]);
+
   if (!session || !perms) return null;
   const { entreprise, utilisateur } = session;
   const roleMeta = ROLE_META[utilisateur.role];
@@ -551,16 +636,19 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
   const isAuditeur = utilisateur.role === 'auditeur';
   const isRH = utilisateur.role === 'rh';
   const isDT = utilisateur.role === 'dt';
+  const isMagasinier = utilisateur.role === 'magasinier';
 
-  const dashboardTitle = isComptable
-    ? 'Tableau de bord financier'
-    : isAuditeur
-      ? 'Tableau de bord Audit & Révision'
-      : isDT
-        ? 'Tableau de bord Direction Technique'
-        : isRH
-          ? 'Tableau de bord RH'
-          : 'Tableau de bord RH & Direction';
+  const dashboardTitle = isMagasinier
+    ? 'Tableau de bord Stock'
+    : isComptable
+      ? 'Tableau de bord financier'
+      : isAuditeur
+        ? 'Tableau de bord Audit & Révision'
+        : isDT
+          ? 'Tableau de bord Direction Technique'
+          : isRH
+            ? 'Tableau de bord RH'
+            : 'Tableau de bord RH & Direction';
 
   // Construction des cartes KPI strictement filtrées par les droits du rôle
   const kpiCards: KpiCardItem[] = [];
@@ -680,7 +768,7 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
     });
   }
 
-  if (isComptable) {
+  if (isComptable && perms.caisse !== 'none') {
     kpiCards.push({
       id: 'entrees-mois',
       label: `Entrées (${formatShortMonthFR(moisCourant)})`,
@@ -717,6 +805,67 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
         targetModule: 'presences',
       });
     }
+  }
+
+  // Indicateurs de quantités Stock uniquement pour le Magasinier (zéro donnée financière)
+  if (isMagasinier) {
+    kpiCards.push(
+      {
+        id: 'stock-articles',
+        label: 'Articles actifs',
+        value: loading ? '—' : stockStats.nbArticles,
+        valueClassName: valBlue,
+        targetModule: 'stock',
+      },
+      {
+        id: 'stock-unites',
+        label: 'Quantité totale en stock',
+        value: loading ? '—' : stockStats.totalUnites.toLocaleString('fr-FR'),
+        valueClassName: valBlue,
+        targetModule: 'stock',
+      },
+      {
+        id: 'stock-alertes',
+        label: 'Stock bas ou rupture',
+        value: loading ? '—' : stockStats.nbAlerte,
+        valueClassName:
+          stockStats.nbAlerte > 0 ? 'text-[#c2410c] dark:text-orange-400' : valBlue,
+        targetModule: 'stock',
+      },
+      {
+        id: 'stock-ecarts',
+        label: 'En attente de contrôle',
+        value: loading ? '—' : stockStats.totalAValider,
+        valueClassName:
+          stockStats.totalAValider > 0 ? 'text-[#c2410c] dark:text-orange-400' : valBlue,
+        targetModule: 'stock',
+      },
+      {
+        id: 'stock-mouvements',
+        label: 'Mouvements enregistrés',
+        value: loading ? '—' : stockStats.nbMouvements,
+        valueClassName: valBlue,
+        targetModule: 'stock',
+      }
+    );
+    if (stockStats.mesRefus > 0) {
+      kpiCards.push({
+        id: 'stock-refus',
+        label: 'Saisies refusées',
+        value: loading ? '—' : stockStats.mesRefus,
+        valueClassName: 'text-red-600 dark:text-red-400',
+        targetModule: 'stock',
+      });
+    }
+  } else if (perms.stock !== 'none' && (utilisateur.role === 'admin' || utilisateur.role === 'comptable')) {
+    kpiCards.push({
+      id: 'stock-ecarts-val',
+      label: 'Stock à valider',
+      value: loading ? '—' : stockStats.totalAValider,
+      valueClassName:
+        stockStats.totalAValider > 0 ? 'text-[#c2410c] dark:text-orange-400' : valBlue,
+      targetModule: 'stock',
+    });
   }
 
   const quickLinks: {
@@ -779,6 +928,16 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
       title: 'Clients & Fournisseurs',
       desc: perms.tiers === 'write' ? 'Fiches tiers et totaux opérations.' : 'Consultation des tiers.',
       icon: Building2,
+    },
+    {
+      id: 'stock',
+      title: 'Stock & Inventaire',
+      desc: isMagasinier
+        ? 'Quantités, alertes de stock, mouvements et comptages.'
+        : perms.stock === 'write'
+          ? 'Valorisation CMUP, marges et validation des écarts.'
+          : 'Consultation du catalogue et des mouvements de stock.',
+      icon: Boxes,
     },
     {
       id: 'caisse',
@@ -912,75 +1071,77 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
         ))}
       </div>
 
-      {/* Ligne des 3 graphiques analytiques */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {perms.salaries !== 'none' && (
-          <DepartmentBarChart
-            data={metrics.deptData}
-            onClickChart={() => onNavigate('salaries')}
-          />
-        )}
+      {/* Ligne des graphiques analytiques (masquée pour le rôle Magasinier) */}
+      {!isMagasinier && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {perms.salaries !== 'none' && (
+            <DepartmentBarChart
+              data={metrics.deptData}
+              onClickChart={() => onNavigate('salaries')}
+            />
+          )}
 
-        {perms.salaries !== 'none' && (
-          <ContractDonutChart
-            data={metrics.contractData}
-            onClickChart={() => onNavigate('salaries')}
-          />
-        )}
+          {perms.salaries !== 'none' && (
+            <ContractDonutChart
+              data={metrics.contractData}
+              onClickChart={() => onNavigate('salaries')}
+            />
+          )}
 
-        {perms.recrutement !== 'none' ? (
-          <RecruitmentPipelineChart
-            data={metrics.pipelineData}
-            onClickChart={() => onNavigate('recrutement')}
-          />
-        ) : perms.caisse !== 'none' ? (
-          <CashflowMonthlyChart
-            data={metrics.cashflowMonthly}
-            onClickChart={() => onNavigate('caisse')}
-          />
-        ) : (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-5 shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Présences &amp; Guérite
-              </h3>
-              <button
-                type="button"
-                onClick={() => onNavigate('presences')}
-                className="text-xs font-medium text-slate-400 hover:text-[#1f4e93] dark:hover:text-blue-300"
-              >
-                Détails
-              </button>
+          {perms.recrutement !== 'none' ? (
+            <RecruitmentPipelineChart
+              data={metrics.pipelineData}
+              onClickChart={() => onNavigate('recrutement')}
+            />
+          ) : perms.caisse !== 'none' ? (
+            <CashflowMonthlyChart
+              data={metrics.cashflowMonthly}
+              onClickChart={() => onNavigate('caisse')}
+            />
+          ) : (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-5 shadow-xs flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Présences &amp; Guérite
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('presences')}
+                  className="text-xs font-medium text-slate-400 hover:text-[#1f4e93] dark:hover:text-blue-300"
+                >
+                  Détails
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 my-auto">
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Présents aujourd’hui</p>
+                  <p className="text-xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-1">
+                    {metrics.presentsAujourdHui}
+                  </p>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Sur site (Guérite)</p>
+                  <p className="text-xl font-bold font-mono tabular-nums text-sky-700 dark:text-sky-400 mt-1">
+                    {metrics.surSite}
+                  </p>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Retards ce mois</p>
+                  <p className="text-xl font-bold font-mono tabular-nums text-amber-700 dark:text-amber-400 mt-1">
+                    {metrics.retardsMois}
+                  </p>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Absences ce mois</p>
+                  <p className="text-xl font-bold font-mono tabular-nums text-red-600 dark:text-red-400 mt-1">
+                    {metrics.absencesMois}
+                  </p>
+                </div>
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-3 my-auto">
-              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800">
-                <p className="text-xs text-slate-500 dark:text-slate-400">Présents aujourd’hui</p>
-                <p className="text-xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-1">
-                  {metrics.presentsAujourdHui}
-                </p>
-              </div>
-              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800">
-                <p className="text-xs text-slate-500 dark:text-slate-400">Sur site (Guérite)</p>
-                <p className="text-xl font-bold font-mono tabular-nums text-sky-700 dark:text-sky-400 mt-1">
-                  {metrics.surSite}
-                </p>
-              </div>
-              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800">
-                <p className="text-xs text-slate-500 dark:text-slate-400">Retards ce mois</p>
-                <p className="text-xl font-bold font-mono tabular-nums text-amber-700 dark:text-amber-400 mt-1">
-                  {metrics.retardsMois}
-                </p>
-              </div>
-              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800">
-                <p className="text-xs text-slate-500 dark:text-slate-400">Absences ce mois</p>
-                <p className="text-xl font-bold font-mono tabular-nums text-red-600 dark:text-red-400 mt-1">
-                  {metrics.absencesMois}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       {/* Accès rapides aux modules autorisés */}
       <div className="space-y-3">

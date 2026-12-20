@@ -10,6 +10,7 @@ export type UserRole =
   | 'rh'
   | 'dg'
   | 'dt'
+  | 'magasinier'
   | 'guerite';
 
 export type ModuleId =
@@ -22,6 +23,7 @@ export type ModuleId =
   | 'paie'
   | 'tiers'
   | 'ventes_achats'
+  | 'stock'
   | 'caisse'
   | 'comptabilite'
   | 'guerite'
@@ -59,21 +61,21 @@ export const ROLE_META: Record<UserRole, RoleMeta> = {
     id: 'comptable',
     label: 'Chef Comptable / Comptable',
     shortLabel: 'Comptable',
-    description: 'Plan comptable, journaux, exercices, saisie/validation/extourne, caisse, tiers et comptabilisation paie.',
+    description: 'Plan comptable, journaux, exercices, saisie/validation/extourne, tiers, stock et comptabilisation paie (sans accès à la rubrique Caisse & Trésorerie).',
     isReadOnlyGlobal: false,
   },
   caissier: {
     id: 'caissier',
     label: 'Caissier',
     shortLabel: 'Caissier',
-    description: 'Encaissements et décaissements (espèces, mobile money, banque) avec contrôle de solde ; consultation des tiers.',
+    description: 'Accès dédié Caisse & Trésorerie (encaissements, décaissements avec contrôle de solde, reçus PDF) et consultation des tiers, sans accès à la Compta SYSCOHADA.',
     isReadOnlyGlobal: false,
   },
   aide_comptable: {
     id: 'aide_comptable',
     label: 'Aide-Comptable',
     shortLabel: 'Aide-Compta',
-    description: 'Saisie et modification des brouillons comptables SYSCOHADA ; consultation plan, journaux, tiers et caisse (sans validation ni clôture).',
+    description: 'Saisie et modification des brouillons comptables SYSCOHADA ; consultation plan, journaux et tiers (sans validation, clôture ni rubrique Caisse & Trésorerie).',
     isReadOnlyGlobal: false,
   },
   auditeur: {
@@ -108,8 +110,15 @@ export const ROLE_META: Record<UserRole, RoleMeta> = {
     id: 'dt',
     label: 'Directeur Technique',
     shortLabel: 'DT',
-    description: 'Suivi effectifs, congés, présences, formations et guérite en lecture seule (sans salaires).',
+    description: 'Suivi effectifs, congés, présences, formations, guérite et stock en lecture seule (sans salaires).',
     isReadOnlyGlobal: true,
+  },
+  magasinier: {
+    id: 'magasinier',
+    label: 'Magasinier',
+    shortLabel: 'Magasinier',
+    description: 'Gestion opérationnelle du stock (quantités, entrées, sorties, ajustements, comptages) sans accès aux prix d’achat, coûts moyens, marges, caisse ni paie.',
+    isReadOnlyGlobal: false,
   },
   guerite: {
     id: 'guerite',
@@ -131,6 +140,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     paie: 'write',
     tiers: 'write',
     ventes_achats: 'write',
+    stock: 'write',
     caisse: 'write',
     comptabilite: 'write',
     guerite: 'write',
@@ -148,7 +158,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     paie: 'accountant',
     tiers: 'write',
     ventes_achats: 'write',
-    caisse: 'write',
+    stock: 'write',
+    caisse: 'none',
     comptabilite: 'write',
     guerite: 'none',
     utilisateurs: 'none',
@@ -165,6 +176,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     paie: 'none',
     tiers: 'read',
     ventes_achats: 'read',
+    stock: 'none',
     caisse: 'write',
     comptabilite: 'none',
     guerite: 'none',
@@ -182,7 +194,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     paie: 'none',
     tiers: 'read',
     ventes_achats: 'prepare',
-    caisse: 'read',
+    stock: 'none',
+    caisse: 'none',
     comptabilite: 'prepare',
     guerite: 'none',
     utilisateurs: 'none',
@@ -199,6 +212,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     paie: 'read',
     tiers: 'read',
     ventes_achats: 'read',
+    stock: 'read',
     caisse: 'read',
     comptabilite: 'read',
     guerite: 'none',
@@ -216,6 +230,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     paie: 'read',
     tiers: 'read',
     ventes_achats: 'read',
+    stock: 'read',
     caisse: 'read',
     comptabilite: 'read',
     guerite: 'read',
@@ -233,6 +248,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     paie: 'prepare',
     tiers: 'none',
     ventes_achats: 'none',
+    stock: 'none',
     caisse: 'none',
     comptabilite: 'none',
     guerite: 'correct',
@@ -250,6 +266,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     paie: 'read',
     tiers: 'read',
     ventes_achats: 'read',
+    stock: 'read',
     caisse: 'read',
     comptabilite: 'read',
     guerite: 'read',
@@ -267,9 +284,28 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     paie: 'none',
     tiers: 'none',
     ventes_achats: 'none',
+    stock: 'read',
     caisse: 'none',
     comptabilite: 'none',
     guerite: 'read',
+    utilisateurs: 'none',
+    audit: 'none',
+    parametres: 'none',
+  },
+  magasinier: {
+    dashboard: 'read',
+    salaries: 'none',
+    conges: 'none',
+    presences: 'none',
+    formations_evaluations: 'none',
+    recrutement: 'none',
+    paie: 'none',
+    tiers: 'none',
+    ventes_achats: 'none',
+    stock: 'prepare',
+    caisse: 'none',
+    comptabilite: 'none',
+    guerite: 'none',
     utilisateurs: 'none',
     audit: 'none',
     parametres: 'none',
@@ -284,6 +320,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<ModuleId, AccessLevel>> =
     paie: 'none',
     tiers: 'none',
     ventes_achats: 'none',
+    stock: 'none',
     caisse: 'none',
     comptabilite: 'none',
     guerite: 'entry_only',
@@ -1363,3 +1400,173 @@ export function calculatePaieBreakdown(params: {
     coutEmployeur,
   };
 }
+
+// -----------------------------------------------------------------------------
+// Module Stock & Inventaire (CMUP — FCFA entiers, séparation RBAC stricte)
+// -----------------------------------------------------------------------------
+export type TypeMouvementStock =
+  | 'ENTREE'
+  | 'SORTIE'
+  | 'AJUSTEMENT_PLUS'
+  | 'AJUSTEMENT_MOINS'
+  | 'INVENTAIRE';
+
+export type EtatStock = 'Rupture' | 'Stock bas' | 'Disponible';
+
+export type StatutEcartInventaire = 'EN_ATTENTE' | 'VALIDE' | 'REFUSE';
+
+export type StatutMouvementStock = 'Saisi' | 'Validé' | 'Refusé';
+
+/**
+ * Données opérationnelles non sensibles d'un article (lisibles par Magasinier).
+ * Les données financières (coutMoyen, dernierPrixAchat) sont isolées dans `articles_stock_valorisation`.
+ */
+export interface ArticleStock {
+  id: string;
+  entrepriseId: string;
+  reference: string;
+  designation: string;
+  categorie: string;
+  unite: string;
+  stockActuel: number;
+  seuilAlerte: number;
+  prixVenteHT: number;
+  compteStock: string;
+  actif: boolean;
+  creeParUid: string;
+  creeParNom: string;
+  modifieParUid: string;
+  modifieParNom: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+  /** Champs fusionnés côté client uniquement pour les rôles autorisés à lire la valorisation. */
+  coutMoyen?: number;
+  dernierPrixAchat?: number;
+}
+
+export interface ArticleStockValorisation {
+  articleId: string;
+  entrepriseId: string;
+  coutMoyen: number;
+  dernierPrixAchat: number;
+  updatedAt?: Timestamp;
+}
+
+/**
+ * Mouvement opérationnel non sensible (lisible par Magasinier).
+ * Les coûts d'achat, CMUP et marges sont isolés dans `mouvements_stock_valorisation`.
+ */
+export interface MouvementStock {
+  id: string;
+  entrepriseId: string;
+  numero: string;
+  dateMouvement: string;
+  annee: string;
+  sequence: number;
+  articleId: string;
+  articleRef: string;
+  articleDesignation: string;
+  type: TypeMouvementStock;
+  quantite: number;
+  stockAvant: number;
+  stockApres: number;
+  prixVenteUnitaire: number;
+  montantVente: number;
+  tiersId: string;
+  tiersNom: string;
+  reference: string;
+  motif: string;
+  creeParUid: string;
+  creeParNom: string;
+  createdAt?: Timestamp;
+  /** Workflow de validation à deux niveaux (optionnel pour compatibilité avec les anciens mouvements = Validé). */
+  statut?: StatutMouvementStock;
+  effetStockApplique?: boolean;
+  motifDecision?: string;
+  valideParUid?: string;
+  valideParNom?: string;
+  dateDecision?: string;
+  ecritureCaisseId?: string;
+  mouvementOrigineId?: string;
+  estContrepassation?: boolean;
+  /** Champs fusionnés côté client uniquement pour les rôles autorisés à lire la valorisation. */
+  prixAchatUnitaire?: number;
+  coutMoyenApres?: number;
+  montantCout?: number;
+  marge?: number;
+  valorise?: boolean;
+}
+
+export interface MouvementStockValorisation {
+  mouvementId: string;
+  entrepriseId: string;
+  articleId: string;
+  type: TypeMouvementStock;
+  prixAchatUnitaire: number;
+  coutMoyenApres: number;
+  montantCout: number;
+  marge: number;
+  valideParUid: string;
+  valideParNom: string;
+  updatedAt?: Timestamp;
+}
+
+export interface InventaireEcart {
+  id: string;
+  entrepriseId: string;
+  lotId: string;
+  dateComptage: string;
+  articleId: string;
+  articleRef: string;
+  articleDesignation: string;
+  unite: string;
+  stockTheorique: number;
+  stockPhysique: number;
+  ecart: number;
+  statut: StatutEcartInventaire;
+  motifComptage: string;
+  saisiParUid: string;
+  saisiParNom: string;
+  motifDecision: string;
+  valideParUid: string;
+  valideParNom: string;
+  dateDecision: string;
+  mouvementId: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+/**
+ * Demande de changement de prix d'achat / CMUP (donnée sensible, interdite au Magasinier).
+ * N'a aucun effet sur la valeur du stock tant qu'elle n'est pas validée par un autre comptable/admin.
+ */
+export interface DemandePrixAchat {
+  id: string;
+  entrepriseId: string;
+  articleId: string;
+  articleRef: string;
+  articleDesignation: string;
+  ancienPrixAchat: number;
+  nouveauPrixAchat: number;
+  ancienCmup: number;
+  nouveauCmup: number;
+  motif: string;
+  statut: StatutMouvementStock;
+  creeParUid: string;
+  creeParNom: string;
+  motifDecision: string;
+  valideParUid: string;
+  valideParNom: string;
+  dateDecision: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface ParametresStock {
+  entrepriseId: string;
+  delaiAlerteJours: number;
+  modifieParUid: string;
+  modifieParNom: string;
+  updatedAt?: Timestamp;
+}
+

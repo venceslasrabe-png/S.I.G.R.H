@@ -683,6 +683,7 @@ export function TiersModule() {
         tiersNom: selected.nom,
         tiersObj: selected,
         factureId: pFactureId,
+        sourceModule: 'tiers',
       });
       setShowPaiementForm(false);
       setInfoMsg(

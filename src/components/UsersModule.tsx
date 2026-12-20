@@ -8,7 +8,7 @@ import {
   translateAuthError,
   updateCollaboratorAccess,
 } from '../services/authService';
-import { formatDateTimeFR, ROLE_META, UserRole, UtilisateurEntreprise } from '../types';
+import { formatDateTimeFR, ROLE_META, ROLE_PERMISSIONS, UserRole, UtilisateurEntreprise } from '../types';
 
 const ROLES_LIST: UserRole[] = [
   'admin',
@@ -20,6 +20,7 @@ const ROLES_LIST: UserRole[] = [
   'rh',
   'dg',
   'dt',
+  'magasinier',
   'guerite',
 ];
 
@@ -369,7 +370,7 @@ export function UsersModule() {
       </div>
 
       {/* Récapitulatif de la matrice des rôles */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
         <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
           Référentiel des rôles appliqués par les règles Firestore
         </h3>
@@ -382,6 +383,49 @@ export function UsersModule() {
               </p>
             </div>
           ))}
+        </div>
+
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+          <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+            Séparation des accès : Caisse &amp; Trésorerie / Compta SYSCOHADA
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                  <th className="py-2 pr-3 font-medium">Rôle</th>
+                  <th className="py-2 px-3 font-medium">Caisse &amp; Trésorerie</th>
+                  <th className="py-2 pl-3 font-medium">Compta SYSCOHADA</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {ROLES_LIST.map((r) => {
+                  const p = ROLE_PERMISSIONS[r];
+                  const fmtAccess = (lvl: string) =>
+                    lvl === 'write'
+                      ? 'Complet'
+                      : lvl === 'prepare'
+                        ? 'Brouillons'
+                        : lvl === 'read'
+                          ? 'Lecture seule'
+                          : 'Aucun accès';
+                  return (
+                    <tr key={r}>
+                      <td className={`py-1.5 pr-3 font-medium ${ROLE_COLOR_CLASSES[r]}`}>
+                        {ROLE_META[r].label}
+                      </td>
+                      <td className="py-1.5 px-3 text-slate-700 dark:text-slate-200">
+                        {fmtAccess(p.caisse)}
+                      </td>
+                      <td className="py-1.5 pl-3 text-slate-700 dark:text-slate-200">
+                        {fmtAccess(p.comptabilite)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 

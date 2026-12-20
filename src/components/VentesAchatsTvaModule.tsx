@@ -183,6 +183,7 @@ export function VentesAchatsTvaModule() {
   const access = session ? ROLE_PERMISSIONS[session.utilisateur.role].ventes_achats : 'none';
   const canFullWrite = access === 'write';
   const canPrepareDrafts = access === 'write' || access === 'prepare';
+  const canViewCompta = session ? ROLE_PERMISSIONS[session.utilisateur.role].comptabilite !== 'none' : false;
 
   const loadData = useCallback(async () => {
     if (!session || access === 'none') return;
@@ -196,7 +197,9 @@ export function VentesAchatsTvaModule() {
         listTiers(entId),
         listFacturesTiers(entId),
         listEcritures(entId),
-        listEcrituresPartieDouble(entId),
+        canViewCompta
+          ? listEcrituresPartieDouble(entId)
+          : Promise.resolve([] as EcriturePartieDouble[]),
       ]);
       setDocuments(docs);
       setRelances(rels);
@@ -209,7 +212,7 @@ export function VentesAchatsTvaModule() {
     } finally {
       setLoading(false);
     }
-  }, [session, access]);
+  }, [session, access, canViewCompta]);
 
   useEffect(() => {
     void loadData();

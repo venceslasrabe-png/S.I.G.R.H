@@ -15,6 +15,7 @@ import { PresencesModule } from './components/PresencesModule';
 import { RecrutementModule } from './components/RecrutementModule';
 import { SalariesModule } from './components/SalariesModule';
 import { SettingsModule } from './components/SettingsModule';
+import { StockModule } from './components/StockModule';
 import { TiersModule } from './components/TiersModule';
 import { UsersModule } from './components/UsersModule';
 import { VentesAchatsTvaModule } from './components/VentesAchatsTvaModule';
@@ -74,8 +75,37 @@ function WorkspaceRouter() {
 
   if (!authReady || loadingSession) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 text-sm">
-        Chargement de votre espace sécurisé S.I.G.R.H...
+      <div
+        role="status"
+        aria-live="polite"
+        className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#f4f6fa] dark:bg-slate-950 text-slate-600 dark:text-slate-300 px-4"
+      >
+        <svg
+          className="w-12 h-12 text-[#1f4e93] dark:text-blue-400 animate-spin"
+          viewBox="0 0 48 48"
+          fill="none"
+          aria-hidden="true"
+        >
+          {Array.from({ length: 12 }).map((_, i) => {
+            const angle = ((i * 30 - 90) * Math.PI) / 180;
+            const cx = 24 + 16 * Math.cos(angle);
+            const cy = 24 + 16 * Math.sin(angle);
+            const opacity = 0.12 + ((i + 1) / 12) * 0.88;
+            return (
+              <circle
+                key={i}
+                cx={cx}
+                cy={cy}
+                r={2.5}
+                fill="currentColor"
+                fillOpacity={opacity}
+              />
+            );
+          })}
+        </svg>
+        <span className="text-sm font-medium text-center">
+          Chargement de votre espace sécurisé S.I.G.R.H...
+        </span>
       </div>
     );
   }
@@ -118,6 +148,8 @@ function WorkspaceRouter() {
         return <TiersModule />;
       case 'ventes_achats':
         return <VentesAchatsTvaModule />;
+      case 'stock':
+        return <StockModule />;
       case 'caisse':
         return <CaisseModule />;
       case 'comptabilite':
