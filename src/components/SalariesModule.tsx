@@ -61,9 +61,9 @@ function createEmptyForm(nextMatricule: string, defaultDepartement = ''): Salari
     numeroCnss: '',
     personneContactUrgence: '',
     photoDataUrl: '',
-    salaireBase: 150000,
+    salaireBase: 0,
     indemniteLogement: 0,
-    indemniteTransport: 25000,
+    indemniteTransport: 0,
     primeFonction: 0,
     modePaiement: 'Virement',
     banque: '',
@@ -96,9 +96,9 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
   const [formTab, setFormTab] = useState<'admin' | 'remuneration'>('admin');
   const [form, setForm] = useState<SalarieFormPayload>(() => createEmptyForm('MAT-001'));
   const [remStr, setRemStr] = useState({
-    salaireBase: '150000',
+    salaireBase: '',
     indemniteLogement: '0',
-    indemniteTransport: '25000',
+    indemniteTransport: '0',
     primeFonction: '0',
   });
   const [photoProcessing, setPhotoProcessing] = useState(false);
@@ -205,10 +205,10 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
     const empty = createEmptyForm(`MAT-${nextNum}`, registeredDepartements[0]?.nom || '');
     setForm(empty);
     setRemStr({
-      salaireBase: String(empty.salaireBase),
-      indemniteLogement: String(empty.indemniteLogement),
-      indemniteTransport: String(empty.indemniteTransport),
-      primeFonction: String(empty.primeFonction),
+      salaireBase: '',
+      indemniteLogement: '0',
+      indemniteTransport: '0',
+      primeFonction: '0',
     });
     setFormTab('admin');
     setFormError(null);
@@ -306,10 +306,14 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
     const baseCheck = validateMontantFCFA(remStr.salaireBase, {
       allowZero: form.typeContrat === 'Stage',
     });
+    if (!baseCheck.valid) {
+      setFormError(`Salaire de base : ${baseCheck.error || 'Le montant doit être un entier supérieur ou égal à 1 FCFA'}`);
+      return;
+    }
     const logCheck = validateMontantFCFA(remStr.indemniteLogement, { allowZero: true });
     const trCheck = validateMontantFCFA(remStr.indemniteTransport, { allowZero: true });
     const prCheck = validateMontantFCFA(remStr.primeFonction, { allowZero: true });
-    const invalidRem = [baseCheck, logCheck, trCheck, prCheck].find((r) => !r.valid);
+    const invalidRem = [logCheck, trCheck, prCheck].find((r) => !r.valid);
     if (invalidRem) {
       setFormTab('remuneration');
       setFormError(invalidRem.error || 'Le montant doit être un entier supérieur ou égal à 1 FCFA');
@@ -1274,6 +1278,23 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
                     />
                   </div>
                   <div className="space-y-1.5 sm:col-span-2">
+                    <label className="block text-xs font-medium">
+                      Salaire de base mensuel (FCFA) {form.typeContrat !== 'Stage' ? '*' : ''}
+                    </label>
+                    <MontantFcfaInput
+                      allowZero={form.typeContrat === 'Stage'}
+                      required={form.typeContrat !== 'Stage'}
+                      value={remStr.salaireBase}
+                      placeholder={form.typeContrat === 'Stage' ? '0' : 'Ex. 150 000'}
+                      onChange={(val) => {
+                        setRemStr((s) => ({ ...s, salaireBase: val }));
+                        const check = validateMontantFCFA(val, { allowZero: true });
+                        if (check.valid) setForm((f) => ({ ...f, salaireBase: check.value }));
+                      }}
+                      className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1.5 sm:col-span-2">
                     <label className="block text-xs font-medium">Adresse &amp; Personne à contacter en cas d’urgence</label>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <input
@@ -1300,10 +1321,14 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-medium">Salaire de base mensuel (FCFA) *</label>
+                      <label className="block text-xs font-medium">
+                        Salaire de base mensuel (FCFA) {form.typeContrat !== 'Stage' ? '*' : ''}
+                      </label>
                       <MontantFcfaInput
                         allowZero={form.typeContrat === 'Stage'}
+                        required={form.typeContrat !== 'Stage'}
                         value={remStr.salaireBase}
+                        placeholder={form.typeContrat === 'Stage' ? '0' : 'Ex. 150 000'}
                         onChange={(val) => {
                           setRemStr((s) => ({ ...s, salaireBase: val }));
                           const check = validateMontantFCFA(val, { allowZero: true });
