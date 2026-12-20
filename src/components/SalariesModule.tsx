@@ -1217,11 +1217,10 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
                   </div>
                   <div className="space-y-1.5">
                     <label className="block text-xs font-medium">
-                      N° Immatriculation CNSS {form.statut !== 'Sorti' ? '*' : ''}
+                      N° Immatriculation CNSS <span className="text-slate-400 font-normal">(optionnel)</span>
                     </label>
                     <input
                       type="text"
-                      required={form.statut !== 'Sorti'}
                       value={form.numeroCnss}
                       onChange={(e) => setForm((f) => ({ ...f, numeroCnss: e.target.value }))}
                       placeholder="Ex. 123456-A"

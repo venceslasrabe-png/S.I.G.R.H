@@ -113,10 +113,7 @@ export async function saveSalarie(params: {
   if (ROLE_PERMISSIONS[actor.role].salaries !== 'write') {
     throw new Error('Action refusée : votre rôle ne permet pas de créer ou modifier un salarié.');
   }
-  const numeroCnss = form.numeroCnss.trim();
-  if (form.statut !== 'Sorti' && !numeroCnss) {
-    throw new Error('Le numéro CNSS est obligatoire pour tout salarié actif.');
-  }
+  const numeroCnss = (form.numeroCnss || '').trim();
   const rawParts = Number(form.nombreParts);
   const nombreParts = Number.isFinite(rawParts) && rawParts >= 1 ? rawParts : 1;
 
