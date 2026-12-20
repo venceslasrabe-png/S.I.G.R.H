@@ -10,6 +10,7 @@ import {
 } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   Firestore,
   getDoc,
@@ -841,3 +842,197 @@ export async function updateEntrepriseProfile(params: {
     handleFirestoreError(error, OperationType.UPDATE, `entreprises/${params.entrepriseId}`);
   }
 }
+
+// -----------------------------------------------------------------------------
+// Administration créateur plateforme : liste & suppression complète d'entreprise
+// -----------------------------------------------------------------------------
+export const ENTREPRISE_SUBCOLLECTIONS = [
+  'utilisateurs',
+  'audit',
+  'salaries',
+  'salaries_remuneration',
+  'annuaire_guerite',
+  'departements',
+  'conges',
+  'formations',
+  'evaluations',
+  'presences',
+  'candidatures',
+  'paies',
+  'tiers',
+  'factures_tiers',
+  'ecritures',
+  'exercices',
+  'comptes_comptables',
+  'journaux',
+  'ecritures_comptables',
+  'documents_commerciaux',
+  'compteurs_compta',
+  'relances_clients',
+  'articles_stock',
+  'articles_stock_valorisation',
+  'mouvements_stock',
+  'mouvements_stock_valorisation',
+  'inventaires_stock',
+  'demandes_prix_achat',
+  'parametres_stock',
+  'guerite',
+] as const;
+
+export async function listAllEntreprisesForCreator(): Promise<Entreprise[]> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isPlatformCreatorEmail(currentUser.email)) {
+    throw new Error('Action réservée exclusivement au créateur de la plateforme.');
+  }
+  if (!currentUser.emailVerified) {
+    throw new Error('Veuillez vérifier votre adresse e-mail (connexion Google ou lien e-mail) pour gérer les entreprises.');
+  }
+  const path = 'entreprises';
+  try {
+    const q = query(collection(db, 'entreprises'), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as Entreprise)
+      .sort((a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr'));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+async function purgeSubcollectionDocs(entrepriseId: string, subcol: string): Promise<number> {
+  const colRef = collection(db, 'entreprises', entrepriseId, subcol);
+  let totalDeleted = 0;
+  while (true) {
+    const snap = await getDocs(query(colRef, limit(400)));
+    if (snap.empty) break;
+    for (let i = 0; i < snap.docs.length; i += 200) {
+      const chunk = snap.docs.slice(i, i + 200);
+      const batch = writeBatch(db);
+      for (const d of chunk) {
+        batch.delete(d.ref);
+      }
+      await batch.commit();
+      totalDeleted += chunk.length;
+    }
+    if (snap.size < 400) break;
+  }
+  return totalDeleted;
+}
+
+export async function deleteEntrepriseAccountAsCreator(params: {
+  entreprise: Entreprise;
+  confirmText: string;
+}): Promise<{
+  deletedDocsCount: number;
+  switchedToDossier: boolean;
+  affectedCurrentSession: boolean;
+  nextSession: SessionContext | null;
+}> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isPlatformCreatorEmail(currentUser.email)) {
+    throw new Error('Action refusée : seul le créateur de la plateforme peut supprimer un compte entreprise.');
+  }
+  if (!currentUser.emailVerified) {
+    throw new Error('Veuillez vérifier votre adresse e-mail (connexion Google ou lien e-mail) avant de supprimer une entreprise.');
+  }
+
+  const { entreprise, confirmText } = params;
+  if (confirmText.trim() !== entreprise.nom.trim()) {
+    throw new Error(`Veuillez saisir exactement « ${entreprise.nom.trim()} » pour confirmer la suppression.`);
+  }
+
+  const entrepriseId = entreprise.id;
+  const memberUids = new Set<string>();
+  memberUids.add(currentUser.uid);
+  if (entreprise.ownerId) {
+    memberUids.add(entreprise.ownerId);
+  }
+
+  // 1. Collecter les UIDs des utilisateurs rattachés avant la purge
+  try {
+    const usersSnap = await getDocs(
+      query(collection(db, 'entreprises', entrepriseId, 'utilisateurs'), limit(500))
+    );
+    usersSnap.docs.forEach((d) => memberUids.add(d.id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, `entreprises/${entrepriseId}/utilisateurs`);
+  }
+
+  // 2. Purger toutes les sous-collections Firestore de l'entreprise
+  let deletedDocsCount = 0;
+  for (const subcol of ENTREPRISE_SUBCOLLECTIONS) {
+    try {
+      deletedDocsCount += await purgeSubcollectionDocs(entrepriseId, subcol);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `entreprises/${entrepriseId}/${subcol}`);
+    }
+  }
+
+  // 3. Nettoyer l'index multi-dossiers des membres pour cette entreprise
+  for (const uid of memberUids) {
+    try {
+      await deleteDoc(doc(db, 'users', uid, 'dossiers', entrepriseId));
+    } catch {
+      // Non bloquant si le dossier n'existait pas
+    }
+  }
+
+  // 4. Supprimer le document racine de l'entreprise
+  try {
+    await deleteDoc(doc(db, 'entreprises', entrepriseId));
+    deletedDocsCount += 1;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `entreprises/${entrepriseId}`);
+  }
+
+  // 5. Supprimer le document de routage /users/{uid} des membres tiers pointant vers cette entreprise
+  for (const uid of memberUids) {
+    if (uid === currentUser.uid) continue;
+    try {
+      const uRef = doc(db, 'users', uid);
+      const uSnap = await getDoc(uRef);
+      if (uSnap.exists() && (uSnap.data() as UtilisateurEntreprise).entrepriseId === entrepriseId) {
+        await deleteDoc(uRef);
+      }
+    } catch {
+      // Non bloquant si le routage n'existe déjà plus
+    }
+  }
+
+  // 6. Gérer le basculement si le créateur vient de supprimer son entreprise active
+  let affectedCurrentSession = false;
+  let switchedToDossier = false;
+  let nextSession: SessionContext | null = null;
+  try {
+    const creatorUserRef = doc(db, 'users', currentUser.uid);
+    const creatorSnap = await getDoc(creatorUserRef);
+    if (
+      creatorSnap.exists() &&
+      (creatorSnap.data() as UtilisateurEntreprise).entrepriseId === entrepriseId
+    ) {
+      affectedCurrentSession = true;
+      const dossiersSnap = await getDocs(query(collection(db, 'users', currentUser.uid, 'dossiers'), limit(20)));
+      const remaining = dossiersSnap.docs
+        .map((d) => d.data() as UserDossier)
+        .filter((d) => d.entrepriseId !== entrepriseId);
+
+      if (remaining.length > 0) {
+        nextSession = await switchActiveDossier(currentUser.uid, remaining[0].entrepriseId);
+        switchedToDossier = true;
+      } else {
+        await deleteDoc(creatorUserRef);
+        nextSession = null;
+      }
+    }
+  } catch {
+    // Non bloquant : l'entreprise est déjà supprimée
+  }
+
+  return {
+    deletedDocsCount,
+    switchedToDossier,
+    affectedCurrentSession,
+    nextSession,
+  };
+}
+

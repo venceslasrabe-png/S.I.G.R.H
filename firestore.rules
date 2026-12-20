@@ -259,6 +259,7 @@ service cloud.firestore {
 
       allow get: if isSignedIn() && isValidId(userId) && (
         request.auth.uid == userId ||
+        isPlatformCreator() ||
         (resource != null && isAdmin(existing().entrepriseId))
       );
 
@@ -320,7 +321,11 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if false;
+      allow delete: if isPlatformCreator()
+        && isValidId(userId)
+        && resource != null
+        && isValidId(existing().entrepriseId)
+        && !exists(/databases/$(database)/documents/entreprises/$(existing().entrepriseId));
 
       match /dossiers/{dossierId} {
         function isValidDossierPayload(data) {
@@ -367,7 +372,10 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && isActiveMember(dossierId);
 
-        allow delete: if false;
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(dossierId)
+          && (request.auth.uid == userId || isPlatformCreator());
       }
     }
 
@@ -375,11 +383,11 @@ service cloud.firestore {
     // 4. Espace isolé par entreprise (/entreprises/{entrepriseId})
     // -------------------------------------------------------------------------
     match /entreprises/{entrepriseId} {
-      allow list: if false;
+      allow list: if isPlatformCreator();
 
       allow get: if isSignedIn()
         && isValidId(entrepriseId)
-        && isActiveMember(entrepriseId);
+        && (isActiveMember(entrepriseId) || isPlatformCreator());
 
       allow create: if isPlatformCreator()
         && isValidId(entrepriseId)
@@ -405,7 +413,13 @@ service cloud.firestore {
           'logoDataUrl', 'parametres', 'updatedAt'
         ]);
 
-      allow delete: if false;
+      allow delete: if isPlatformCreator() && isValidId(entrepriseId);
+
+      // Purge créateur plateforme uniquement (venceslasrabe@gmail.com vérifié)
+      match /{subcollection}/{docId} {
+        allow list: if isPlatformCreator() && isValidId(entrepriseId);
+        allow get, delete: if isPlatformCreator() && isValidId(entrepriseId) && isValidId(docId);
+      }
 
       // 4.1 Utilisateurs de l'entreprise (Admin uniquement, sauf lecture de sa propre fiche)
       match /utilisateurs/{userId} {

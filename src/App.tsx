@@ -117,12 +117,19 @@ function WorkspaceRouter() {
   const renderModule = () => {
     if (createCompanyActive && isPlatformCreator) {
       return (
-        <div className="max-w-xl">
+        <div className="max-w-3xl">
           <CreateCompanyPanel
             hasExistingSession
+            currentEntrepriseId={session.entreprise.id}
             onSuccessSelf={() => {
               setCreateCompanyActive(false);
               setActiveModule('comptabilite');
+            }}
+            onActiveCompanyDeleted={(hasNextSession) => {
+              setCreateCompanyActive(false);
+              if (hasNextSession) {
+                setActiveModule('dashboard');
+              }
             }}
           />
         </div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
@@ -6,18 +6,24 @@ import {
   LogOut,
   Mail,
   Phone,
+  RefreshCw,
   ShieldCheck,
+  Trash2,
   User,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { BRAND_COLORS } from '../lib/colorCodes';
 import {
+  deleteEntrepriseAccountAsCreator,
+  listAllEntreprisesForCreator,
   loginWithGoogle,
   PLATFORM_CREATOR_EMAIL,
   registerCompanyAsCreator,
   resendVerificationEmail,
   translateAuthError,
 } from '../services/authService';
+import { Entreprise } from '../types';
 
 const SECTEURS = [
   'Commerce & Distribution',
@@ -32,12 +38,16 @@ const SECTEURS = [
 
 interface CreateCompanyPanelProps {
   hasExistingSession?: boolean;
+  currentEntrepriseId?: string;
   onSuccessSelf?: () => void;
+  onActiveCompanyDeleted?: (hasNextSession: boolean) => void;
 }
 
 export function CreateCompanyPanel({
   hasExistingSession = false,
+  currentEntrepriseId,
   onSuccessSelf,
+  onActiveCompanyDeleted,
 }: CreateCompanyPanelProps) {
   const { firebaseUser, setSessionDirect, logout } = useAuth();
 
@@ -62,7 +72,67 @@ export function CreateCompanyPanel({
   } | null>(null);
   const [verificationSent, setVerificationSent] = useState(false);
 
+  // Liste & suppression des entreprises (créateur plateforme uniquement)
+  const [entreprises, setEntreprises] = useState<Entreprise[]>([]);
+  const [loadingCompanies, setLoadingCompanies] = useState(false);
+  const [companiesError, setCompaniesError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Entreprise | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteSuccessMsg, setDeleteSuccessMsg] = useState<string | null>(null);
+
   const isVerified = Boolean(firebaseUser?.emailVerified);
+
+  const loadCompanies = useCallback(async () => {
+    if (!isVerified) return;
+    setLoadingCompanies(true);
+    setCompaniesError(null);
+    try {
+      const list = await listAllEntreprisesForCreator();
+      setEntreprises(list);
+    } catch (err) {
+      setCompaniesError(translateAuthError(err));
+    } finally {
+      setLoadingCompanies(false);
+    }
+  }, [isVerified]);
+
+  useEffect(() => {
+    void loadCompanies();
+  }, [loadCompanies]);
+
+  const handleConfirmDeleteCompany = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deleteTarget) return;
+    setDeleteError(null);
+    setDeleteSuccessMsg(null);
+    setDeleting(true);
+    try {
+      const targetName = deleteTarget.nom;
+      const res = await deleteEntrepriseAccountAsCreator({
+        entreprise: deleteTarget,
+        confirmText: deleteConfirmText,
+      });
+      setDeleteTarget(null);
+      setDeleteConfirmText('');
+
+      if (res.affectedCurrentSession) {
+        setSessionDirect(res.nextSession);
+        onActiveCompanyDeleted?.(Boolean(res.nextSession));
+        return;
+      }
+
+      setDeleteSuccessMsg(
+        `Entreprise « ${targetName} » supprimée définitivement (${res.deletedDocsCount} document(s) Firestore purgé(s)).`
+      );
+      await loadCompanies();
+    } catch (err) {
+      setDeleteError(translateAuthError(err));
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const handleVerifyViaGoogle = async () => {
     setErrorMsg(null);
@@ -144,6 +214,7 @@ export function CreateCompanyPanel({
         setRegEmail('');
         setRegPassword('');
         setRegPasswordConfirm('');
+        void loadCompanies();
       }
     } catch (err) {
       setErrorMsg(translateAuthError(err));
@@ -424,6 +495,178 @@ export function CreateCompanyPanel({
           {submitting ? 'Création de l’espace...' : 'Créer l’espace entreprise'}
         </button>
       </form>
+
+      {/* Gestion des entreprises existantes (suppression réservée à venceslasrabe@gmail.com) */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+              Entreprises existantes ({entreprises.length})
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Supprimez définitivement un compte entreprise et toutes ses données Firestore.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={!isVerified || loadingCompanies}
+            onClick={() => void loadCompanies()}
+            aria-label="Actualiser les entreprises"
+            className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 self-start sm:self-auto disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingCompanies ? 'animate-spin' : ''}`} />
+            <span>Actualiser</span>
+          </button>
+        </div>
+
+        {deleteSuccessMsg && (
+          <div className="p-3.5 rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{deleteSuccessMsg}</span>
+          </div>
+        )}
+
+        {companiesError && (
+          <div role="alert" className="p-3.5 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-xs text-red-800 dark:text-red-200">
+            {companiesError}
+          </div>
+        )}
+
+        {!isVerified ? (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Vérifiez votre adresse e-mail pour afficher et administrer les comptes entreprises existants.
+          </p>
+        ) : loadingCompanies && entreprises.length === 0 ? (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Chargement des entreprises...
+          </p>
+        ) : entreprises.length === 0 ? (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Aucune entreprise enregistrée pour le moment.
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200/80 dark:border-slate-800 rounded-lg overflow-hidden">
+            {entreprises.map((ent) => {
+              const isCurrent = Boolean(currentEntrepriseId && ent.id === currentEntrepriseId);
+              return (
+                <div
+                  key={ent.id}
+                  className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-sm text-slate-900 dark:text-white truncate">
+                        {ent.nom}
+                      </span>
+                      {isCurrent && (
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-[#1f4e93] dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/70">
+                          Active
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      {ent.secteur || 'Secteur non précisé'} · Admin : {ent.ownerEmail || '—'}
+                    </p>
+                    <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 truncate">
+                      {ent.id}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteTarget(ent);
+                      setDeleteConfirmText('');
+                      setDeleteError(null);
+                    }}
+                    className="min-h-[40px] px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-medium inline-flex items-center justify-center gap-1.5 shrink-0 self-start sm:self-auto"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Supprimer</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Modale de confirmation de suppression définitive */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-red-700 dark:text-red-400">
+                <AlertTriangle className="w-5 h-5 shrink-0" />
+                <h3 className="text-base font-semibold">
+                  Supprimer le compte entreprise
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                aria-label="Fermer"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-xs text-red-800 dark:text-red-200 space-y-1.5 leading-relaxed">
+              <p>
+                Cette action est <strong>irréversible</strong> et supprimera définitivement l’entreprise{' '}
+                <strong>« {deleteTarget.nom} »</strong> ainsi que toutes ses données Firestore (salariés, paie,
+                stock, caisse, comptabilité, tiers, factures, guérite, utilisateurs et audit).
+              </p>
+              <p className="text-[11px] opacity-90">
+                Note : les identifiants de connexion Firebase Authentication des utilisateurs restent présents dans
+                la console Firebase.
+              </p>
+            </div>
+
+            {deleteError && (
+              <div role="alert" className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-xs text-red-700 dark:text-red-200">
+                {deleteError}
+              </div>
+            )}
+
+            <form onSubmit={handleConfirmDeleteCompany} className="space-y-4">
+              <div className="space-y-1.5">
+                <label htmlFor="delete-company-confirm" className="block text-xs font-medium text-slate-700 dark:text-slate-200">
+                  Saisissez exactement <strong className="font-mono">{deleteTarget.nom}</strong> pour confirmer :
+                </label>
+                <input
+                  id="delete-company-confirm"
+                  type="text"
+                  required
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  placeholder={deleteTarget.nom}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-red-600"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setDeleteTarget(null)}
+                  className="min-h-[44px] px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-medium"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={deleting || deleteConfirmText.trim() !== deleteTarget.nom.trim()}
+                  className="min-h-[44px] px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-sm font-medium"
+                >
+                  {deleting ? 'Suppression...' : 'Supprimer définitivement'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

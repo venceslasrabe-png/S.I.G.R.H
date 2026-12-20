@@ -215,7 +215,7 @@ export function AppShell({
                 }`}
               >
                 <PlusCircle className="w-4 h-4 shrink-0 opacity-90" />
-                <span className="truncate">Créer une entreprise</span>
+                <span className="truncate">Gestion des entreprises</span>
               </button>
             </div>
           )}
@@ -323,7 +323,7 @@ export function AppShell({
                     }`}
                   >
                     <PlusCircle className="w-4 h-4 shrink-0" />
-                    <span className="truncate">Créer une entreprise</span>
+                    <span className="truncate">Gestion des entreprises</span>
                   </button>
                 </div>
               )}
@@ -373,7 +373,7 @@ export function AppShell({
                 /
               </span>
               <h1 className="font-semibold text-slate-900 dark:text-white truncate">
-                {createCompanyActive ? 'Créer une entreprise' : activeItem?.label}
+                {createCompanyActive ? 'Gestion des entreprises' : activeItem?.label}
               </h1>
             </div>
           </div>
