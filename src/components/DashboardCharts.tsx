@@ -74,7 +74,7 @@ export function DepartmentBarChart({
           Effectif par département
         </h3>
         {hovered ? (
-          <span className="text-xs font-medium text-[#1f4e93] dark:text-blue-300 tabular-nums truncate">
+          <span className="text-xs font-medium text-[#c94705] dark:text-[#ff9254] tabular-nums truncate">
             {hovered.label} : {hovered.count} ({total > 0 ? Math.round((hovered.count / total) * 100) : 0}%)
           </span>
         ) : (
@@ -82,7 +82,7 @@ export function DepartmentBarChart({
             <button
               type="button"
               onClick={onClickChart}
-              className="text-xs font-medium text-slate-400 hover:text-[#1f4e93] dark:hover:text-blue-300 transition-colors"
+              className="text-xs font-medium text-slate-400 hover:text-[#c94705] dark:hover:text-[#ff9254] transition-colors"
             >
               Voir tout
             </button>
@@ -162,8 +162,8 @@ export function DepartmentBarChart({
                     rx={3}
                     className={`transition-opacity ${
                       isHov
-                        ? 'fill-[#1c3e75] dark:fill-blue-400 opacity-100'
-                        : 'fill-[#275195] dark:fill-[#4f79d1] opacity-95'
+                        ? 'fill-[#cf4d07] dark:fill-[#ff8547] opacity-100'
+                        : 'fill-[#e8590c] dark:fill-[#f0691e] opacity-95'
                     }`}
                   />
                 </g>
@@ -252,7 +252,7 @@ export function ContractDonutChart({
           Types de contrat
         </h3>
         {hovered ? (
-          <span className="text-xs font-medium text-[#1f4e93] dark:text-blue-300 tabular-nums">
+          <span className="text-xs font-medium text-[#c94705] dark:text-[#ff9254] tabular-nums">
             {hovered.type} : {hovered.count} ({total > 0 ? Math.round((hovered.count / total) * 100) : 0}%)
           </span>
         ) : (

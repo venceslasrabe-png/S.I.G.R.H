@@ -126,16 +126,16 @@ const CONTRACT_CHART_META: Record<
   { fillClass: string; swatchClass: string }
 > = {
   CDI: {
-    fillClass: 'fill-[#275195] dark:fill-[#4f79d1]',
-    swatchClass: 'bg-[#275195] dark:bg-[#4f79d1]',
+    fillClass: 'fill-[#e8590c] dark:fill-[#f0691e]',
+    swatchClass: 'bg-[#e8590c] dark:bg-[#f0691e]',
   },
   CDD: {
     fillClass: 'fill-[#4f7d2b] dark:fill-emerald-500',
     swatchClass: 'bg-[#4f7d2b] dark:bg-emerald-500',
   },
   Stage: {
-    fillClass: 'fill-[#c2410c] dark:fill-orange-400',
-    swatchClass: 'bg-[#c2410c] dark:bg-orange-400',
+    fillClass: 'fill-amber-500 dark:fill-amber-400',
+    swatchClass: 'bg-amber-500 dark:bg-amber-400',
   },
   Prestation: {
     fillClass: 'fill-sky-600 dark:fill-sky-400',
@@ -1107,7 +1107,7 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
                 <button
                   type="button"
                   onClick={() => onNavigate('presences')}
-                  className="text-xs font-medium text-slate-400 hover:text-[#1f4e93] dark:hover:text-blue-300"
+                  className="text-xs font-medium text-slate-400 hover:text-[#c94705] dark:hover:text-[#ff9254]"
                 >
                   Détails
                 </button>
@@ -1153,7 +1153,7 @@ export function DashboardModule({ onNavigate }: DashboardModuleProps) {
             <button
               type="button"
               onClick={() => onNavigate('guerite')}
-              className="text-left sm:text-right text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-[#1f4e93] dark:hover:text-blue-300 tabular-nums"
+              className="text-left sm:text-right text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-[#c94705] dark:hover:text-[#ff9254] tabular-nums"
             >
               Guérite : <strong className="text-sky-700 dark:text-sky-400">{metrics.surSite} sur site</strong> · {metrics.entreesJour} passage(s) aujourd’hui
             </button>

@@ -507,7 +507,7 @@ export function PaieModule() {
         </div>
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
           <p className="text-xs font-medium text-slate-500">Coût Total Employeur</p>
-          <p className="text-xl font-bold font-mono tabular-nums mt-1 text-[#1f4e93] dark:text-blue-300">
+          <p className="text-xl font-bold font-mono tabular-nums mt-1 text-[#c94705] dark:text-[#ff9254]">
             {formatFCFA(stats.totalCout)}
           </p>
           <p className="text-xs text-slate-500 mt-1">Brut + charges patronales</p>
@@ -641,7 +641,7 @@ export function PaieModule() {
                     <button
                       type="button"
                       onClick={() => generateBulletinPdf(session.entreprise, b)}
-                      className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-[#1f4e93] dark:text-blue-300 inline-flex items-center gap-1.5"
+                      className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-[#c94705] dark:text-[#ff9254] inline-flex items-center gap-1.5"
                     >
                       <FileText className="w-3.5 h-3.5" />
                       <span>Bulletin PDF</span>
@@ -746,7 +746,7 @@ export function PaieModule() {
                             type="button"
                             onClick={() => generateBulletinPdf(session.entreprise, b)}
                             aria-label="Télécharger bulletin PDF"
-                            className="min-h-[40px] px-2.5 rounded-lg text-[#1f4e93] dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 inline-flex items-center gap-1 text-xs font-medium"
+                            className="min-h-[40px] px-2.5 rounded-lg text-[#c94705] dark:text-[#ff9254] hover:bg-orange-50 dark:hover:bg-orange-950/40 inline-flex items-center gap-1 text-xs font-medium"
                           >
                             <FileText className="w-4 h-4" />
                             <span>PDF</span>

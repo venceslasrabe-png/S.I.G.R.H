@@ -78,10 +78,10 @@ function WorkspaceRouter() {
       <div
         role="status"
         aria-live="polite"
-        className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#f4f6fa] dark:bg-slate-950 text-slate-600 dark:text-slate-300 px-4"
+        className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#f6f7f9] dark:bg-slate-950 text-slate-600 dark:text-slate-300 px-4"
       >
         <svg
-          className="w-12 h-12 text-[#1f4e93] dark:text-blue-400 animate-spin"
+          className="w-12 h-12 text-[#e8590c] dark:text-[#ff7a33] animate-spin"
           viewBox="0 0 48 48"
           fill="none"
           aria-hidden="true"
@@ -104,7 +104,7 @@ function WorkspaceRouter() {
           })}
         </svg>
         <span className="text-sm font-medium text-center">
-          Chargement de votre espace sécurisé S.I.G.R.H...
+          Chargement de votre espace sécurisé BaraPro...
         </span>
       </div>
     );

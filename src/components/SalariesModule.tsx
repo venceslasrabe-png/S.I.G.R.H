@@ -514,7 +514,7 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Masse brute mensuelle fixe
             </p>
-            <p className="text-2xl font-bold font-mono tabular-nums mt-1 text-[#1f4e93] dark:text-blue-300">
+            <p className="text-2xl font-bold font-mono tabular-nums mt-1 text-[#c94705] dark:text-[#ff9254]">
               {formatFCFA(stats.totalBrut)}
             </p>
           </div>
@@ -656,7 +656,7 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
                       <button
                         type="button"
                         onClick={() => generateAttestationTravailPdf(session.entreprise, sal)}
-                        className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5 text-[#1f4e93] dark:text-blue-300"
+                        className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5 text-[#c94705] dark:text-[#ff9254]"
                       >
                         <FileText className="w-3.5 h-3.5" />
                         <span>Attestation</span>
@@ -913,7 +913,7 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
               <button
                 type="button"
                 onClick={() => generateAttestationTravailPdf(session.entreprise, selected)}
-                className="min-h-[44px] px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-medium inline-flex items-center gap-2 text-[#1f4e93] dark:text-blue-300"
+                className="min-h-[44px] px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-medium inline-flex items-center gap-2 text-[#c94705] dark:text-[#ff9254]"
               >
                 <FileText className="w-4 h-4" />
                 <span>Attestation de travail PDF</span>
@@ -1012,7 +1012,7 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
                       </p>
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <label className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer">
-                          <ImagePlus className="w-4 h-4 text-[#275195] dark:text-blue-400" />
+                          <ImagePlus className="w-4 h-4 text-[#e8590c] dark:text-[#ff8547]" />
                           <span>
                             {photoProcessing
                               ? 'Traitement...'
@@ -1127,7 +1127,7 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
                             setFormOpen(false);
                             onOpenDepartementsSettings();
                           }}
-                          className="text-[11px] font-medium text-[#275195] dark:text-blue-400 hover:underline"
+                          className="text-[11px] font-medium text-[#e8590c] dark:text-[#ff8547] hover:underline"
                         >
                           Gérer les départements
                         </button>

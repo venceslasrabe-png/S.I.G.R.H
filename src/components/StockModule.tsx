@@ -109,7 +109,7 @@ const ETAT_COLOR: Record<EtatStock, string> = {
 const MVT_COLOR: Record<TypeMouvementStock, string> = {
   ENTREE: 'text-[#4f7d2b] dark:text-emerald-400',
   SORTIE: 'text-red-600 dark:text-red-400',
-  AJUSTEMENT_PLUS: 'text-[#1f4e93] dark:text-blue-300',
+  AJUSTEMENT_PLUS: 'text-[#c94705] dark:text-[#ff9254]',
   AJUSTEMENT_MOINS: 'text-[#c2410c] dark:text-orange-400',
   INVENTAIRE: 'text-violet-700 dark:text-violet-400',
 };
@@ -1085,7 +1085,7 @@ export function StockModule() {
 
       {/* Bandeau migration non destructive pour anciens mouvements sans statut */}
       {canValidate && legacyCount > 0 && (
-        <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm text-blue-900 dark:text-blue-200">
+        <div className="p-3 rounded-lg bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm text-[#7c2d12] dark:text-orange-200">
           <span>
             <strong>{legacyCount}</strong> ancien(s) mouvement(s) sans champ « statut » détecté(s) — affichés comme Validé par défaut.
           </span>
@@ -1127,7 +1127,7 @@ export function StockModule() {
             <span
               className={`min-w-[20px] h-5 px-1.5 rounded-md text-xs font-bold tabular-nums inline-flex items-center justify-center ${
                 activeTab === 'validation'
-                  ? 'bg-white text-[#1f4e93]'
+                  ? 'bg-white text-[#c94705]'
                   : 'bg-[#c2410c] text-white'
               }`}
             >
@@ -1384,7 +1384,7 @@ export function StockModule() {
                                     type="button"
                                     title="Enregistrer un mouvement"
                                     onClick={() => openMouvementModal(art, 'ENTREE')}
-                                    className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-lg text-[#1f4e93] dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                                    className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-lg text-[#c94705] dark:text-[#ff9254] hover:bg-orange-50 dark:hover:bg-orange-950/40"
                                   >
                                     <ArrowLeftRight className="w-3.5 h-3.5" />
                                   </button>
@@ -2582,7 +2582,7 @@ export function StockModule() {
           <div className="w-full max-w-3xl max-h-[92dvh] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <ClipboardCheck className="w-5 h-5 text-[#275195] dark:text-blue-400" />
+                <ClipboardCheck className="w-5 h-5 text-[#e8590c] dark:text-[#ff8547]" />
                 <h3 className="text-base font-semibold">Comptage d’inventaire physique</h3>
               </div>
               <button

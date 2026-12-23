@@ -935,7 +935,7 @@ export function ComptabiliteModule() {
               aria-label="Sélectionner l’exercice comptable"
               value={selectedExercice?.id || ''}
               onChange={(e) => setSelectedExerciceId(e.target.value)}
-              className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-[#1c355e] dark:text-blue-300"
+              className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-[#111827] dark:text-[#ff9254]"
             >
               {exercices.map((ex) => (
                 <option key={ex.id} value={ex.id}>
@@ -985,10 +985,10 @@ export function ComptabiliteModule() {
 
       {/* Carte d'initialisation / migration idempotente */}
       {needsInitialization && (
-        <section className="p-5 sm:p-6 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/30 space-y-3">
+        <section className="p-5 sm:p-6 rounded-xl border border-orange-200 dark:border-orange-900/60 bg-orange-50/70 dark:bg-orange-950/30 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <h3 className="text-base font-bold text-[#1c355e] dark:text-white">
+              <h3 className="text-base font-bold text-[#111827] dark:text-white">
                 Initialisation du socle comptable SYSCOHADA révisé (Phase 1)
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
@@ -1184,7 +1184,7 @@ export function ComptabiliteModule() {
                     }
                     className="min-h-[42px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5"
                   >
-                    <FileDown className="w-4 h-4 text-[#275195]" />
+                    <FileDown className="w-4 h-4 text-[#e8590c]" />
                     <span>PDF</span>
                   </button>
                 </>
@@ -1201,7 +1201,7 @@ export function ComptabiliteModule() {
                     onClick={() => void handleSeedDemo()}
                     className="min-h-[42px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-60"
                   >
-                    <Sparkles className="w-4 h-4 text-[#275195]" />
+                    <Sparkles className="w-4 h-4 text-[#e8590c]" />
                     <span>{seedingDemo ? 'Chargement...' : 'Données démo Phase 1'}</span>
                   </button>
                 )}
@@ -1267,7 +1267,7 @@ export function ComptabiliteModule() {
                     <div className="px-4 py-3 bg-slate-50/80 dark:bg-slate-950/70 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[#1c355e] text-white">
+                          <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[#111827] text-white">
                             {ecr.journalCode}
                           </span>
                           <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white">
@@ -1322,7 +1322,7 @@ export function ComptabiliteModule() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <span className="font-mono tabular-nums text-sm font-bold text-[#1c355e] dark:text-blue-300 mr-1">
+                        <span className="font-mono tabular-nums text-sm font-bold text-[#111827] dark:text-[#ff9254] mr-1">
                           {formatFCFA(ecr.totalDebit)}
                         </span>
 
@@ -1389,7 +1389,7 @@ export function ComptabiliteModule() {
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                           {ecr.lignes.map((l) => (
                             <tr key={`${ecr.id}_${l.ordre}`} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
-                              <td className="py-2 px-4 font-mono font-semibold text-[#1f4e93] dark:text-blue-300 whitespace-nowrap">
+                              <td className="py-2 px-4 font-mono font-semibold text-[#c94705] dark:text-[#ff9254] whitespace-nowrap">
                                 {l.compteNumero}
                               </td>
                               <td className="py-2 px-4">
@@ -1512,7 +1512,7 @@ export function ComptabiliteModule() {
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs sm:text-sm">
                   {filteredComptes.map((c) => (
                     <tr key={c.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                      <td className="py-3 px-4 font-mono font-bold text-[#1f4e93] dark:text-blue-300 whitespace-nowrap">
+                      <td className="py-3 px-4 font-mono font-bold text-[#c94705] dark:text-[#ff9254] whitespace-nowrap">
                         {c.numero}
                       </td>
                       <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">
@@ -1600,7 +1600,7 @@ export function ComptabiliteModule() {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[#1c355e] text-white">
+                      <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[#111827] text-white">
                         {j.code}
                       </span>
                       <span
@@ -1684,7 +1684,7 @@ export function ComptabiliteModule() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono font-bold text-base text-[#1c355e] dark:text-blue-300">
+                        <span className="font-mono font-bold text-base text-[#111827] dark:text-[#ff9254]">
                           {ex.code}
                         </span>
                         <span
@@ -1697,7 +1697,7 @@ export function ComptabiliteModule() {
                           {ex.statut}
                         </span>
                         {ex.estCourant && (
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300">
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-orange-100 text-[#9a3412] dark:bg-orange-950/50 dark:text-[#ff9254]">
                             Courant
                           </span>
                         )}
@@ -1795,7 +1795,7 @@ export function ComptabiliteModule() {
                     key={d.entrepriseId}
                     className={`p-4 rounded-xl border ${
                       isActive
-                        ? 'border-[#275195] bg-blue-50/50 dark:bg-blue-950/30'
+                        ? 'border-[#e8590c] bg-orange-50/50 dark:bg-orange-950/30'
                         : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
                     } flex items-center justify-between gap-3`}
                   >
@@ -1812,7 +1812,7 @@ export function ComptabiliteModule() {
                         type="button"
                         disabled={switchingDossier}
                         onClick={() => void handleSwitchDossier(d.entrepriseId)}
-                        className="min-h-[36px] px-3 rounded-lg bg-[#275195] text-white text-xs font-medium shrink-0"
+                        className="min-h-[36px] px-3 rounded-lg bg-[#e8590c] text-white text-xs font-medium shrink-0"
                       >
                         Ouvrir
                       </button>
@@ -1836,7 +1836,7 @@ export function ComptabiliteModule() {
                   {ROLE_META[actor.role]?.description}
                 </p>
               </div>
-              <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#1c355e] text-white self-start sm:self-auto">
+              <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#111827] text-white self-start sm:self-auto">
                 {actor.nom}
               </span>
             </div>
@@ -1910,13 +1910,13 @@ export function ComptabiliteModule() {
                     return (
                       <tr
                         key={roleKey}
-                        className={isMine ? 'bg-blue-50/40 dark:bg-blue-950/20' : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/30'}
+                        className={isMine ? 'bg-orange-50/40 dark:bg-orange-950/20' : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/30'}
                       >
                         <td className="py-3 px-4">
                           <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                             <span>{meta.label}</span>
                             {isMine && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#275195] text-white">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#e8590c] text-white">
                                 Actif
                               </span>
                             )}
@@ -1985,7 +1985,7 @@ export function ComptabiliteModule() {
                       key={tpl.id}
                       type="button"
                       onClick={() => applyModeleSaisie(tpl)}
-                      className="min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-xs font-medium text-[#1c355e] dark:text-blue-300"
+                      className="min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-orange-50 dark:hover:bg-orange-950/40 text-xs font-medium text-[#111827] dark:text-[#ff9254]"
                     >
                       {tpl.titre}
                     </button>
@@ -2203,7 +2203,7 @@ export function ComptabiliteModule() {
                   type="button"
                   disabled={savingEcriture || !draftBalance.isBalanced}
                   onClick={() => void handleSaveEcriture('Brouillon')}
-                  className="min-h-[44px] px-4 py-2 rounded-lg border border-[#275195] text-[#275195] dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-sm font-medium disabled:opacity-50"
+                  className="min-h-[44px] px-4 py-2 rounded-lg border border-[#e8590c] text-[#e8590c] dark:text-[#ff9254] hover:bg-orange-50 dark:hover:bg-orange-950/40 text-sm font-medium disabled:opacity-50"
                 >
                   Enregistrer en Brouillon
                 </button>
@@ -2406,7 +2406,7 @@ export function ComptabiliteModule() {
                   type="checkbox"
                   checked={cptLettrable}
                   onChange={(e) => setCptLettrable(e.target.checked)}
-                  className="w-4 h-4 accent-[#275195]"
+                  className="w-4 h-4 accent-[#e8590c]"
                 />
                 <span>Compte lettrable (suivi tiers / rapprochement)</span>
               </label>
@@ -2618,7 +2618,7 @@ export function ComptabiliteModule() {
                   type="checkbox"
                   checked={exeCourant}
                   onChange={(e) => setExeCourant(e.target.checked)}
-                  className="w-4 h-4 accent-[#275195]"
+                  className="w-4 h-4 accent-[#e8590c]"
                 />
                 <span>Définir comme exercice courant par défaut</span>
               </label>

@@ -500,7 +500,7 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
                 logoDataUrl={logoDataUrl}
                 companyName={nom || entreprise.nom}
                 className="w-16 h-16 rounded-xl"
-                fallbackClassName="bg-[#1c355e] text-white font-bold text-2xl"
+                fallbackClassName="bg-[#111827] text-white font-bold text-2xl"
               />
               <div className="flex-1 min-w-0 space-y-1">
                 <p className="text-sm font-medium text-slate-900 dark:text-white">
@@ -511,7 +511,7 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
                 </p>
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <label className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer">
-                    <ImagePlus className="w-4 h-4 text-[#275195] dark:text-blue-400" />
+                    <ImagePlus className="w-4 h-4 text-[#e8590c] dark:text-[#ff8547]" />
                     <span>{logoProcessing ? 'Traitement...' : logoDataUrl ? 'Changer le logo' : 'Importer un logo'}</span>
                     <input
                       type="file"
@@ -789,7 +789,7 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
                     <button
                       type="button"
                       onClick={applyOfficialCongoIts}
-                      className="min-h-[38px] px-3 rounded-lg border border-[#1f4e93]/30 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 text-[#1f4e93] dark:text-blue-300 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-blue-100/70 dark:hover:bg-blue-950/50"
+                      className="min-h-[38px] px-3 rounded-lg border border-[#c94705]/30 dark:border-orange-800 bg-orange-50/70 dark:bg-orange-950/30 text-[#c94705] dark:text-[#ff9254] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-orange-100/70 dark:hover:bg-orange-950/50"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>Appliquer le barème officiel ITS Congo (annuel par part)</span>
@@ -973,7 +973,7 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
                   }
                   className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 self-start sm:self-auto"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#275195]" />
+                  <Sparkles className="w-3.5 h-3.5 text-[#e8590c]" />
                   <span>Ajouter des départements types</span>
                 </button>
               )}
@@ -1053,7 +1053,7 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
                             </p>
                             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                               {dept.code ? <span className="font-mono">{dept.code} · </span> : ''}
-                              <span className="font-mono tabular-nums text-[#1f4e93] dark:text-blue-300 font-medium">
+                              <span className="font-mono tabular-nums text-[#c94705] dark:text-[#ff9254] font-medium">
                                 {count} actif(s)
                               </span>
                             </p>
@@ -1111,7 +1111,7 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
                             <td className="py-3 px-4 text-xs text-slate-500 dark:text-slate-400">
                               {dept.description || '—'}
                             </td>
-                            <td className="py-3 px-4 text-right font-mono tabular-nums font-medium text-[#1f4e93] dark:text-blue-300">
+                            <td className="py-3 px-4 text-right font-mono tabular-nums font-medium text-[#c94705] dark:text-[#ff9254]">
                               {count}
                             </td>
                             <td className="py-3 px-4 text-right whitespace-nowrap">

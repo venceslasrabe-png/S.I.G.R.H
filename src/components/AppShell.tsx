@@ -29,6 +29,7 @@ import { BRAND_COLORS, ROLE_COLOR_CLASSES } from '../lib/colorCodes';
 import { isPlatformCreatorEmail } from '../services/authService';
 import { ModuleId, ROLE_META, ROLE_PERMISSIONS } from '../types';
 import { CompanyLogo } from './CompanyLogo';
+import { BaraProLogo } from './BaraProLogo';
 
 export interface NavItemConfig {
   id: ModuleId;
@@ -91,7 +92,7 @@ export function AppShell({
   if (utilisateur.role === 'guerite') {
     return (
       <div className={`min-h-screen overflow-x-hidden ${BRAND_COLORS.canvasBg} text-slate-900 dark:text-slate-100 flex flex-col`}>
-        <header className="sticky top-0 z-30 h-14 px-4 bg-[#1c355e] dark:bg-[#0f1f3a] text-white border-b border-white/10 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-30 h-14 px-4 bg-[#111827] dark:bg-[#090d16] text-white border-b border-white/10 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <CompanyLogo
               logoDataUrl={entreprise.logoDataUrl}
@@ -102,23 +103,19 @@ export function AppShell({
             />
             <div className="min-w-0">
               <p className="text-sm font-semibold truncate text-white">{entreprise.nom}</p>
-              <p className="text-xs text-blue-200/80 truncate">
+              <p className="text-xs text-slate-300 truncate">
                 <span className="font-semibold text-orange-300">Guérite</span> · {utilisateur.nom}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <img
-              src="/assets/aistudio/SIGRH_logo_fond_sombre_5ce4d962.png"
-              alt="S.I.G.R.H"
-              className="hidden sm:block h-7 w-auto object-contain mr-1"
-            />
+            <BaraProLogo compact className="hidden sm:inline-flex mr-1" />
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Thème clair' : 'Thème sombre'}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-blue-100 hover:bg-white/10"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-200 hover:bg-white/10"
             >
               {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </button>
@@ -151,18 +148,14 @@ export function AppShell({
   return (
     <div className={`min-h-screen overflow-x-hidden ${BRAND_COLORS.canvasBg} text-slate-900 dark:text-slate-100 flex`}>
       {/* Barre latérale Desktop — Bleu Marine fidèle au modèle */}
-      <aside className={`hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 ${BRAND_COLORS.sidebarBg} border-r border-[#162b4d] dark:border-slate-800`}>
+      <aside className={`hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 ${BRAND_COLORS.sidebarBg} border-r border-[#1f2937] dark:border-slate-800`}>
         <div className="px-4 py-3.5 border-b border-white/10 space-y-3">
-          <img
-            src="/assets/aistudio/SIGRH_logo_fond_sombre_5ce4d962.png"
-            alt="S.I.G.R.H — Solution Intégrée de Gestion des Ressources Humaines"
-            className="h-9 w-auto max-w-full object-contain"
-          />
+          <BaraProLogo showSubtitle />
           <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-white/10 border border-white/10 min-w-0">
             <CompanyLogo
               logoDataUrl={entreprise.logoDataUrl}
               companyName={entreprise.nom}
-              fallbackLetter="S"
+              fallbackLetter="B"
               className="w-7 h-7 rounded-md"
               fallbackClassName="bg-white/15 border border-white/15 text-white font-bold text-xs"
             />
@@ -192,7 +185,7 @@ export function AppShell({
                   <span className="truncate">{item.label}</span>
                 </span>
                 {!item.implemented && (
-                  <span className="text-[11px] text-blue-200/60 shrink-0">
+                  <span className="text-[11px] text-slate-400 shrink-0">
                     Bientôt
                   </span>
                 )}
@@ -224,7 +217,7 @@ export function AppShell({
         <div className="p-3.5 border-t border-white/10 space-y-2.5">
           <div className="px-1 min-w-0">
             <p className="text-sm font-medium text-white truncate">{utilisateur.nom}</p>
-            <p className="text-xs text-blue-200/75 truncate">
+            <p className="text-xs text-slate-400 truncate">
               {roleMeta.label} · {utilisateur.email}
             </p>
           </div>
@@ -257,16 +250,12 @@ export function AppShell({
           <aside className={`relative z-10 w-72 max-w-[85vw] ${BRAND_COLORS.sidebarBg} h-full flex flex-col border-r border-white/10`}>
             <div className="px-4 py-3 border-b border-white/10 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <img
-                  src="/assets/aistudio/SIGRH_logo_fond_sombre_5ce4d962.png"
-                  alt="S.I.G.R.H"
-                  className="h-8 w-auto max-w-[190px] object-contain"
-                />
+                <BaraProLogo compact />
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="Fermer le menu"
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-blue-100 hover:bg-white/10 shrink-0"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-200 hover:bg-white/10 shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -275,7 +264,7 @@ export function AppShell({
                 <CompanyLogo
                   logoDataUrl={entreprise.logoDataUrl}
                   companyName={entreprise.nom}
-                  fallbackLetter="S"
+                  fallbackLetter="B"
                   className="w-6 h-6 rounded-md"
                   fallbackClassName="bg-white/15 border border-white/15 text-white font-bold text-xs"
                 />
@@ -302,7 +291,7 @@ export function AppShell({
                       <span className="truncate">{item.label}</span>
                     </span>
                     {!item.implemented && (
-                      <span className="text-[11px] text-blue-200/60">Bientôt</span>
+                      <span className="text-[11px] text-slate-400">Bientôt</span>
                     )}
                   </button>
                 );
@@ -329,7 +318,7 @@ export function AppShell({
               )}
             </nav>
             <div className="p-4 border-t border-white/10 space-y-2.5">
-              <div className="text-xs text-blue-200/80">
+              <div className="text-xs text-slate-300">
                 <p className="font-medium text-white text-sm">{utilisateur.nom}</p>
                 <p>{roleMeta.label}</p>
               </div>
@@ -361,9 +350,9 @@ export function AppShell({
             <CompanyLogo
               logoDataUrl={entreprise.logoDataUrl}
               companyName={entreprise.nom}
-              fallbackLetter="S"
+              fallbackLetter="B"
               className="lg:hidden w-7 h-7 rounded-md"
-              fallbackClassName="bg-[#1c355e] text-white font-bold text-xs"
+              fallbackClassName="bg-[#111827] text-white font-bold text-xs"
             />
             <div className="flex items-center gap-2 text-sm min-w-0">
               <span className="hidden sm:inline text-slate-500 dark:text-slate-400 truncate">

@@ -48,7 +48,7 @@ function drawCompanyBanner(
   landscape = false
 ): number {
   const boxWidth = landscape ? 269 : 182;
-  doc.setFillColor(28, 53, 94);
+  doc.setFillColor(17, 24, 39);
   doc.rect(14, 12, boxWidth, 24, 'F');
 
   let textX = 18;
@@ -89,7 +89,7 @@ function buildEntrepriseSubtitle(entreprise: Entreprise): string {
     entreprise.ifu ? `IFU/NIU: ${entreprise.ifu}` : '',
     entreprise.rccm ? `RCCM: ${entreprise.rccm}` : '',
   ].filter(Boolean);
-  return parts.join(' · ') || 'S.I.G.R.H · Solution Intégrée de Gestion & Comptabilité SYSCOHADA';
+  return parts.join(' · ') || 'BaraPro · Gestion intégrée & Comptabilité SYSCOHADA';
 }
 
 function drawBulletinPage(doc: jsPDF, entreprise: Entreprise, b: BulletinPaie): void {
@@ -135,7 +135,7 @@ function drawBulletinPage(doc: jsPDF, entreprise: Entreprise, b: BulletinPaie): 
     head: [['Rubrique', 'Base / Qté', 'Gains (FCFA)', 'Retenues (FCFA)']],
     body: bodyRows,
     theme: 'grid',
-    headStyles: { fillColor: [39, 81, 149], textColor: 255, fontSize: 9 },
+    headStyles: { fillColor: [232, 89, 12], textColor: 255, fontSize: 9 },
     styles: { fontSize: 8.5, cellPadding: 2.3 },
     columnStyles: {
       1: { halign: 'right' },
@@ -286,7 +286,7 @@ export function generateLivrePaiePdf(
       ],
     ],
     theme: 'grid',
-    headStyles: { fillColor: [39, 81, 149], fontSize: 8 },
+    headStyles: { fillColor: [232, 89, 12], fontSize: 8 },
     styles: { fontSize: 7.5, cellPadding: 2 },
     columnStyles: {
       3: { halign: 'right' },
@@ -316,11 +316,11 @@ export function generateAttestationTravailPdf(entreprise: Entreprise, salarie: S
     false
   );
 
-  doc.setTextColor(28, 53, 94);
+  doc.setTextColor(17, 24, 39);
   doc.setFontSize(16);
   doc.setFont('helvetica', 'bold');
   doc.text('ATTESTATION DE TRAVAIL', 105, startY + 12, { align: 'center' });
-  doc.setDrawColor(39, 81, 149);
+  doc.setDrawColor(232, 89, 12);
   doc.line(70, startY + 15, 140, startY + 15);
 
   const civilite = salarie.sexe === 'F' ? 'Madame' : 'Monsieur';
@@ -413,7 +413,7 @@ export function generateSalariesListPdf(
     head,
     body,
     theme: 'striped',
-    headStyles: { fillColor: [39, 81, 149], fontSize: 8 },
+    headStyles: { fillColor: [232, 89, 12], fontSize: 8 },
     styles: { fontSize: 7.5, cellPadding: 2 },
     columnStyles: includeSalary ? { 8: { halign: 'right' } } : undefined,
   });
@@ -431,7 +431,7 @@ export function generateTitreCongePdf(entreprise: Entreprise, conge: Conge): voi
     false
   );
 
-  doc.setTextColor(28, 53, 94);
+  doc.setTextColor(17, 24, 39);
   doc.setFontSize(14);
   doc.setFont('helvetica', 'bold');
   doc.text('TITRE DE CONGÉ / AUTORISATION D’ABSENCE', 105, startY + 10, { align: 'center' });
@@ -503,7 +503,7 @@ export function generatePresencesPdf(
       `${r.heuresSup} h`,
     ]),
     theme: 'striped',
-    headStyles: { fillColor: [39, 81, 149], fontSize: 8.5 },
+    headStyles: { fillColor: [232, 89, 12], fontSize: 8.5 },
     styles: { fontSize: 8, cellPadding: 2.5 },
     columnStyles: {
       3: { halign: 'right' },
@@ -592,7 +592,7 @@ export function generateCaisseJournalPdf(
       `${e.type === 'Sortie' ? '-' : '+'}${formatFCFA(e.montant)}`,
     ]),
     theme: 'striped',
-    headStyles: { fillColor: [39, 81, 149], fontSize: 8 },
+    headStyles: { fillColor: [232, 89, 12], fontSize: 8 },
     styles: { fontSize: 7.5, cellPadding: 2 },
     columnStyles: { 6: { halign: 'right' } },
   });
@@ -637,7 +637,7 @@ export function generateGueritePdf(
       p.statut === 'sur_site' ? 'Sur site' : 'Sorti',
     ]),
     theme: 'striped',
-    headStyles: { fillColor: [39, 81, 149], fontSize: 8 },
+    headStyles: { fillColor: [232, 89, 12], fontSize: 8 },
     styles: { fontSize: 7.5, cellPadding: 2 },
   });
 
@@ -695,7 +695,7 @@ export function generateTiersListPdf(
       r.statutRetard,
     ]),
     theme: 'striped',
-    headStyles: { fillColor: [39, 81, 149], fontSize: 7.5 },
+    headStyles: { fillColor: [232, 89, 12], fontSize: 7.5 },
     styles: { fontSize: 7, cellPadding: 2 },
     columnStyles: {
       5: { halign: 'right' },
@@ -788,7 +788,7 @@ export function generateReleveTiersPdf(
     head: [['Compte tiers', 'Total facturé', 'Encaissé / Payé', 'Solde']],
     body: summaryRows,
     theme: 'grid',
-    headStyles: { fillColor: [28, 53, 94], fontSize: 8 },
+    headStyles: { fillColor: [17, 24, 39], fontSize: 8 },
     styles: { fontSize: 8, cellPadding: 2.5 },
     columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right', fontStyle: 'bold' } },
   });
@@ -808,7 +808,7 @@ export function generateReleveTiersPdf(
       formatFCFA(l.soldeProgressif),
     ]),
     theme: 'striped',
-    headStyles: { fillColor: [39, 81, 149], fontSize: 7.5 },
+    headStyles: { fillColor: [232, 89, 12], fontSize: 7.5 },
     styles: { fontSize: 7, cellPadding: 2 },
     columnStyles: {
       4: { halign: 'right' },
@@ -883,7 +883,7 @@ export function generateBalanceAgeePdf(
       ],
     ],
     theme: 'grid',
-    headStyles: { fillColor: [39, 81, 149], fontSize: 8 },
+    headStyles: { fillColor: [232, 89, 12], fontSize: 8 },
     styles: { fontSize: 7.5, cellPadding: 2.2 },
     columnStyles: {
       3: { halign: 'right' },
@@ -951,7 +951,7 @@ export function generateJournalPartieDoublePdf(
     head: [['Date', 'Jrn', 'N° Pièce', 'Compte', 'Intitulé du compte', 'Libellé', 'Débit (FCFA)', 'Crédit (FCFA)', 'Statut']],
     body,
     theme: 'grid',
-    headStyles: { fillColor: [28, 53, 94], fontSize: 7.5 },
+    headStyles: { fillColor: [17, 24, 39], fontSize: 7.5 },
     styles: { fontSize: 7, cellPadding: 1.8 },
     columnStyles: {
       3: { fontStyle: 'bold' },
@@ -1053,7 +1053,7 @@ export function generateDocumentCommercialPdf(
       formatFCFA(l.montantTTC),
     ]),
     theme: 'grid',
-    headStyles: { fillColor: [39, 81, 149], fontSize: 7.5 },
+    headStyles: { fillColor: [232, 89, 12], fontSize: 7.5 },
     styles: { fontSize: 7.2, cellPadding: 2 },
     columnStyles: {
       1: { halign: 'right' },
@@ -1251,7 +1251,7 @@ export function generateDeclarationTvaPdf(
       ['Retenues à la source effectuées (Achats — 4478)', '—', formatFCFA(summary.retenuesEffectueesAchats)],
     ],
     theme: 'grid',
-    headStyles: { fillColor: [39, 81, 149], fontSize: 8.5 },
+    headStyles: { fillColor: [232, 89, 12], fontSize: 8.5 },
     styles: { fontSize: 8.5, cellPadding: 3 },
     columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right', fontStyle: 'bold' } },
   });

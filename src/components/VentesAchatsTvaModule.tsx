@@ -111,7 +111,7 @@ function getStatutBadgeClass(statut: DocumentCommercial['statut']): string {
     case 'Validé':
       return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-300 dark:border-emerald-800/40';
     case 'Converti':
-      return 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-300 dark:border-blue-800/40';
+      return 'bg-orange-50 text-[#c94705] border-orange-200 dark:bg-orange-900/20 dark:text-[#ff9254] dark:border-orange-800/40';
     case 'Annulé par avoir':
       return 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-900/20 dark:text-amber-300 dark:border-amber-800/40';
     default:
@@ -885,7 +885,7 @@ export function VentesAchatsTvaModule() {
 
                   return (
                     <tr key={d.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                      <td className="px-4 py-3 font-mono text-xs font-semibold text-[#1c355e] dark:text-blue-300 whitespace-nowrap">
+                      <td className="px-4 py-3 font-mono text-xs font-semibold text-[#111827] dark:text-[#ff9254] whitespace-nowrap">
                         <div>{d.numero}</div>
                         {d.docOrigineNumero && (
                           <div className="text-[11px] font-normal text-slate-500">
@@ -941,7 +941,7 @@ export function VentesAchatsTvaModule() {
                           </div>
                         )}
                         {d.convertiEnNumero && (
-                          <div className="text-[11px] font-mono text-blue-600 dark:text-blue-400 mt-0.5">
+                          <div className="text-[11px] font-mono text-[#c94705] dark:text-[#ff8547] mt-0.5">
                             → {d.convertiEnNumero}
                           </div>
                         )}
@@ -960,7 +960,7 @@ export function VentesAchatsTvaModule() {
                             type="button"
                             onClick={() => generateDocumentCommercialPdf(session.entreprise, d, tiersById.get(d.tiersId))}
                             title="Télécharger PDF avec mentions légales"
-                            className="p-2 rounded-lg text-[#275195] hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-900/30"
+                            className="p-2 rounded-lg text-[#e8590c] hover:bg-orange-50 dark:text-[#ff9254] dark:hover:bg-orange-900/30"
                           >
                             <Printer className="w-4 h-4" />
                           </button>
@@ -990,7 +990,7 @@ export function VentesAchatsTvaModule() {
                               type="button"
                               onClick={() => openConvertToInvoice(d)}
                               title={d.type === 'DEVIS' ? 'Convertir en Facture de vente' : 'Convertir en Facture fournisseur'}
-                              className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#275195] hover:bg-[#1c355e] text-white inline-flex items-center gap-1"
+                              className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#e8590c] hover:bg-[#111827] text-white inline-flex items-center gap-1"
                             >
                               <ArrowRightLeft className="w-3.5 h-3.5" />
                               <span>Facturer</span>
@@ -1043,7 +1043,7 @@ export function VentesAchatsTvaModule() {
               <div key={d.id} className={`bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5`}>
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-mono text-xs font-bold text-[#1c355e] dark:text-blue-300">{d.numero}</p>
+                    <p className="font-mono text-xs font-bold text-[#111827] dark:text-[#ff9254]">{d.numero}</p>
                     <p className="text-sm font-semibold text-slate-900 dark:text-white">{d.tiersNom}</p>
                     <p className="text-xs text-slate-500">
                       {LABEL_BY_DOC_TYPE[d.type]} · {formatDateFR(d.dateEmission)}
@@ -1070,7 +1070,7 @@ export function VentesAchatsTvaModule() {
                     <button
                       type="button"
                       onClick={() => generateDocumentCommercialPdf(session.entreprise, d, tiersById.get(d.tiersId))}
-                      className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-[#275195] dark:text-blue-300"
+                      className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-[#e8590c] dark:text-[#ff9254]"
                     >
                       PDF
                     </button>
@@ -1078,7 +1078,7 @@ export function VentesAchatsTvaModule() {
                       <button
                         type="button"
                         onClick={() => openConvertToInvoice(d)}
-                        className="min-h-[40px] px-2.5 rounded-lg bg-[#275195] text-white text-xs font-medium"
+                        className="min-h-[40px] px-2.5 rounded-lg bg-[#e8590c] text-white text-xs font-medium"
                       >
                         Facturer
                       </button>
@@ -1134,7 +1134,7 @@ export function VentesAchatsTvaModule() {
               disabled={busy}
               className="min-h-[40px] px-3 py-2 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
             >
-              <Database className="w-4 h-4 text-[#275195]" />
+              <Database className="w-4 h-4 text-[#e8590c]" />
               <span>Données démo Module 3</span>
             </button>
           )}
@@ -1142,7 +1142,7 @@ export function VentesAchatsTvaModule() {
             <button
               type="button"
               onClick={() => openCreateForm('DEVIS')}
-              className="min-h-[40px] px-3 py-2 rounded-lg text-xs font-medium border border-[#275195]/30 text-[#275195] dark:text-blue-300 bg-blue-50/60 dark:bg-blue-900/20 hover:bg-blue-100/70 inline-flex items-center gap-1.5"
+              className="min-h-[40px] px-3 py-2 rounded-lg text-xs font-medium border border-[#e8590c]/30 text-[#e8590c] dark:text-[#ff9254] bg-orange-50/60 dark:bg-orange-900/20 hover:bg-orange-100/70 inline-flex items-center gap-1.5"
             >
               <FilePlus2 className="w-4 h-4" />
               <span>Nouveau Devis / BC</span>
@@ -1173,8 +1173,8 @@ export function VentesAchatsTvaModule() {
         </div>
       )}
 
-      <div className="rounded-xl border border-blue-200/80 dark:border-blue-800/40 bg-blue-50/60 dark:bg-blue-950/30 px-4 py-2.5 text-xs text-slate-700 dark:text-slate-300 flex items-start gap-2.5">
-        <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#275195] dark:text-blue-400" />
+      <div className="rounded-xl border border-orange-200/80 dark:border-orange-800/40 bg-orange-50/60 dark:bg-orange-950/30 px-4 py-2.5 text-xs text-slate-700 dark:text-slate-300 flex items-start gap-2.5">
+        <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#e8590c] dark:text-[#ff8547]" />
         <div>
           <span className="font-semibold">Hypothèses fiscales & comptables (à faire valider par votre expert-comptable) :</span>{' '}
           TVA standard 18 % (Congo), TVA facturée sur <span className="font-mono">443100</span> (biens) / <span className="font-mono">443200</span> (services), TVA récupérable sur{' '}
@@ -1260,7 +1260,7 @@ export function VentesAchatsTvaModule() {
               onClick={() => setActiveTab(tab.id)}
               className={`px-4 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition-colors ${
                 active
-                  ? 'border-[#275195] text-[#1c355e] dark:border-blue-400 dark:text-blue-300'
+                  ? 'border-[#e8590c] text-[#111827] dark:border-[#ff7a33] dark:text-[#ff9254]'
                   : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
@@ -1296,7 +1296,7 @@ export function VentesAchatsTvaModule() {
                       onClick={() => setVenteFilter(f.id)}
                       className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                         venteFilter === f.id
-                          ? 'bg-[#1c355e] text-white border-[#1c355e]'
+                          ? 'bg-[#111827] text-white border-[#111827]'
                           : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                       }`}
                     >
@@ -1351,7 +1351,7 @@ export function VentesAchatsTvaModule() {
                       onClick={() => setAchatFilter(f.id)}
                       className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                         achatFilter === f.id
-                          ? 'bg-[#1c355e] text-white border-[#1c355e]'
+                          ? 'bg-[#111827] text-white border-[#111827]'
                           : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                       }`}
                     >
@@ -1413,7 +1413,7 @@ export function VentesAchatsTvaModule() {
                     onClick={() => generateDeclarationTvaPdf(session.entreprise, tvaSummary)}
                     className="min-h-[38px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
-                    <Download className="w-4 h-4 text-[#275195]" />
+                    <Download className="w-4 h-4 text-[#e8590c]" />
                     <span>Déclaration PDF</span>
                   </button>
                   <button
@@ -1479,10 +1479,10 @@ export function VentesAchatsTvaModule() {
                         </tr>
                       </>
                     )}
-                    <tr className="bg-blue-50/40 dark:bg-blue-950/20 font-semibold">
+                    <tr className="bg-orange-50/40 dark:bg-orange-950/20 font-semibold">
                       <td className="px-4 py-3">TOTAL TVA COLLECTÉE (4431 / 4432)</td>
                       <td className="px-4 py-3 text-right text-slate-400">—</td>
-                      <td className="px-4 py-3 text-right tabular-nums text-[#1c355e] dark:text-blue-300">
+                      <td className="px-4 py-3 text-right tabular-nums text-[#111827] dark:text-[#ff9254]">
                         {formatFCFA(tvaSummary.tvaCollectee)}
                       </td>
                     </tr>
@@ -1496,10 +1496,10 @@ export function VentesAchatsTvaModule() {
                       <td className="px-4 py-3 text-right tabular-nums">{formatFCFA(tvaSummary.achatsExoneresOuZeroHT)}</td>
                       <td className="px-4 py-3 text-right text-slate-400">0 FCFA</td>
                     </tr>
-                    <tr className="bg-blue-50/40 dark:bg-blue-950/20 font-semibold">
+                    <tr className="bg-orange-50/40 dark:bg-orange-950/20 font-semibold">
                       <td className="px-4 py-3">TOTAL TVA DÉDUCTIBLE (4452 / 4454)</td>
                       <td className="px-4 py-3 text-right text-slate-400">—</td>
-                      <td className="px-4 py-3 text-right tabular-nums text-[#1c355e] dark:text-blue-300">
+                      <td className="px-4 py-3 text-right tabular-nums text-[#111827] dark:text-[#ff9254]">
                         {formatFCFA(tvaSummary.tvaDeductible)}
                       </td>
                     </tr>
@@ -1669,7 +1669,7 @@ export function VentesAchatsTvaModule() {
                       }
                       className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5"
                     >
-                      <FileText className="w-4 h-4 text-[#275195]" />
+                      <FileText className="w-4 h-4 text-[#e8590c]" />
                       <span>PDF</span>
                     </button>
                     <button
@@ -2111,7 +2111,7 @@ export function VentesAchatsTvaModule() {
                         Retenue : -{formatFCFA(liveFormTotals.retenueSourceMontant)}
                       </div>
                     )}
-                    <div className="text-sm font-bold text-[#1c355e] dark:text-blue-300">
+                    <div className="text-sm font-bold text-[#111827] dark:text-[#ff9254]">
                       Net à payer : {formatFCFA(liveFormTotals.netAPayer)}
                     </div>
                   </>
@@ -2136,7 +2136,7 @@ export function VentesAchatsTvaModule() {
                   type="button"
                   disabled={savingForm}
                   onClick={() => void handleSubmitForm(false)}
-                  className="min-h-[40px] px-4 py-2 rounded-lg border border-[#275195] text-[#275195] dark:text-blue-300 text-xs font-semibold"
+                  className="min-h-[40px] px-4 py-2 rounded-lg border border-[#e8590c] text-[#e8590c] dark:text-[#ff9254] text-xs font-semibold"
                 >
                   Enregistrer en Brouillon
                 </button>
@@ -2233,7 +2233,7 @@ export function VentesAchatsTvaModule() {
                     Retenue ({previewDoc.retenueSourcePct} %) : -{formatFCFA(previewDoc.retenueSourceMontant)}
                   </div>
                 )}
-                <div className="text-sm font-bold text-[#1c355e] dark:text-blue-300">
+                <div className="text-sm font-bold text-[#111827] dark:text-[#ff9254]">
                   Net à payer : {formatFCFA(previewDoc.netAPayer)}
                 </div>
               </div>

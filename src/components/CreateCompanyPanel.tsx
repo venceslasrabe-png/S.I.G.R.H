@@ -225,8 +225,8 @@ export function CreateCompanyPanel({
 
   return (
     <div className="space-y-4">
-      <div className="p-3.5 rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50/80 dark:bg-blue-950/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2 text-[#1c355e] dark:text-blue-200 min-w-0">
+      <div className="p-3.5 rounded-lg border border-orange-200 dark:border-orange-900/60 bg-orange-50/80 dark:bg-orange-950/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2 text-[#111827] dark:text-orange-200 min-w-0">
           <ShieldCheck className="w-4 h-4 shrink-0" />
           <span className="truncate">
             Accès créateur autorisé : <strong>{firebaseUser?.email || PLATFORM_CREATOR_EMAIL}</strong>
@@ -257,7 +257,7 @@ export function CreateCompanyPanel({
               type="button"
               disabled={submitting}
               onClick={() => void handleVerifyViaGoogle()}
-              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#275195] text-white font-medium"
+              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#e8590c] text-white font-medium"
             >
               Valider via Google (1 clic)
             </button>
@@ -346,7 +346,7 @@ export function CreateCompanyPanel({
               value={entrepriseNom}
               onChange={(e) => setEntrepriseNom(e.target.value)}
               placeholder="Ex. Sahel Distribution SARL"
-              className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
+              className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
             />
           </div>
         </div>
@@ -360,7 +360,7 @@ export function CreateCompanyPanel({
               id="reg-sector"
               value={secteur}
               onChange={(e) => setSecteur(e.target.value)}
-              className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
+              className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
             >
               {SECTEURS.map((s) => (
                 <option key={s} value={s}>
@@ -382,7 +382,7 @@ export function CreateCompanyPanel({
                 value={telephone}
                 onChange={(e) => setTelephone(e.target.value)}
                 placeholder="+225 07..."
-                className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
+                className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
               />
             </div>
           </div>
@@ -401,7 +401,7 @@ export function CreateCompanyPanel({
               value={adminNom}
               onChange={(e) => setAdminNom(e.target.value)}
               placeholder="Ex. Venceslas Rabe"
-              className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
+              className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
             />
           </div>
         </div>
@@ -422,7 +422,7 @@ export function CreateCompanyPanel({
                   value={regEmail}
                   onChange={(e) => setRegEmail(e.target.value)}
                   placeholder="admin@entreprise.com"
-                  className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
+                  className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
                 />
               </div>
             </div>
@@ -441,7 +441,7 @@ export function CreateCompanyPanel({
                   value={regPassword}
                   onChange={(e) => setRegPassword(e.target.value)}
                   placeholder="6 car. min."
-                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
                 />
               </div>
 
@@ -458,7 +458,7 @@ export function CreateCompanyPanel({
                   value={regPasswordConfirm}
                   onChange={(e) => setRegPasswordConfirm(e.target.value)}
                   placeholder="Répéter"
-                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
                 />
               </div>
             </div>
@@ -468,7 +468,7 @@ export function CreateCompanyPanel({
                 type="checkbox"
                 checked={showPassword}
                 onChange={(e) => setShowPassword(e.target.checked)}
-                className="w-4 h-4 accent-[#275195]"
+                className="w-4 h-4 accent-[#e8590c]"
               />
               <span>Afficher les mots de passe</span>
             </label>
@@ -480,7 +480,7 @@ export function CreateCompanyPanel({
             type="checkbox"
             checked={includeDemoData}
             onChange={(e) => setIncludeDemoData(e.target.checked)}
-            className="mt-1 w-4 h-4 accent-[#275195]"
+            className="mt-1 w-4 h-4 accent-[#e8590c]"
           />
           <span className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             Inclure des données de démonstration facultatives (5 fiches salariés fictives avec rémunérations en FCFA).
@@ -559,7 +559,7 @@ export function CreateCompanyPanel({
                         {ent.nom}
                       </span>
                       {isCurrent && (
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-[#1f4e93] dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/70">
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-orange-50 dark:bg-orange-950/50 text-[#c94705] dark:text-[#ff9254] border border-orange-200/70 dark:border-orange-800/70">
                           Active
                         </span>
                       )}

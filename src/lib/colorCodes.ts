@@ -13,44 +13,44 @@ import {
 } from '../types';
 
 /**
- * Palette S.I.G.R.H — Alignée sur les codes couleur de référence :
+ * Palette BaraPro — Harmonisée avec le logo officiel (#ffffff + #e8590c) :
  *
- * - Barre latérale & Titres : Bleu Marine (#1c355e)
- * - Marque, Actions principales, KPIs & Effectifs : Bleu Cobalt (#275195 / #1f4e93)
- * - Positif / Validé / Pipeline / CDD / Entrée : Vert Forêt (#4f7d2b / emerald-700)
- * - Stage / Attention / En attente / Retard / Correction : Terracotta / Ambre (#c2410c / amber-700)
- * - Information / Sortie Guérite / Fournisseur / Congé : Bleu Ciel (sky-700)
+ * - Barre latérale & Titres : Anthracite profond (#111827 / dark #090d16)
+ * - Marque, Actions principales, KPIs & Actif : Orange BaraPro (#e8590c / #c94705)
+ * - Positif / Validé / CDD / Entrée : Vert Forêt (#4f7d2b / emerald-700)
+ * - Attention / En attente / Retard / Stage : Ambre (amber-700 / amber-400)
+ * - Information / Sortie Guérite / Congé : Bleu Ciel (sky-700)
  * - Critique / Sortie caisse / Absent / Refusé / Suppression : Rouge (red-600)
  */
 
 export const BRAND_COLORS = {
-  sidebarBg: 'bg-[#1c355e] dark:bg-[#0f1f3a] text-slate-100',
-  sidebarActiveNav: 'bg-white/15 text-white font-semibold',
+  sidebarBg: 'bg-[#111827] dark:bg-[#090d16] text-slate-100',
+  sidebarActiveNav: 'bg-[#e8590c] text-white font-semibold shadow-xs',
   sidebarInactiveNav:
-    'text-slate-200/90 hover:bg-white/10 hover:text-white',
-  canvasBg: 'bg-[#f4f6fa] dark:bg-slate-950',
-  logoBg: 'bg-[#275195] dark:bg-[#3664b0] text-white',
+    'text-slate-300 hover:bg-white/10 hover:text-white',
+  canvasBg: 'bg-[#f6f7f9] dark:bg-slate-950',
+  logoBg: 'bg-[#e8590c] dark:bg-[#e8590c] text-white',
   primaryBtn:
-    'bg-[#275195] hover:bg-[#1c3e75] dark:bg-[#3664b0] dark:hover:bg-[#4677c7] text-white',
+    'bg-[#e8590c] hover:bg-[#cf4d07] dark:bg-[#e8590c] dark:hover:bg-[#f0691e] text-white',
   secondaryOutlineBtn:
-    'border border-[#275195] dark:border-[#5b8ae0] text-[#1f4e93] dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40',
+    'border border-[#e8590c] dark:border-[#ff7a33] text-[#c94705] dark:text-[#ff9254] hover:bg-orange-50 dark:hover:bg-orange-950/40',
   activeNav:
-    'bg-blue-50 dark:bg-blue-950/60 text-[#1f4e93] dark:text-blue-300',
-  activeMobileNav: 'text-[#1f4e93] dark:text-blue-400',
+    'bg-orange-50 dark:bg-orange-950/50 text-[#c94705] dark:text-[#ff9254]',
+  activeMobileNav: 'text-[#e8590c] dark:text-[#ff8547]',
   activeTabBorder:
-    'border-[#275195] dark:border-blue-400 text-[#1f4e93] dark:text-blue-300',
+    'border-[#e8590c] dark:border-[#ff7a33] text-[#c94705] dark:text-[#ff9254]',
   inputFocus:
-    'focus:outline-none focus:ring-2 focus:ring-[#275195] dark:focus:ring-blue-400',
-  checkboxAccent: 'accent-[#275195] dark:accent-blue-500',
-  cardHover: 'hover:border-[#275195] dark:hover:border-blue-500',
-  eyebrowText: 'text-[#1f4e93] dark:text-blue-300',
-  kpiValueText: 'text-[#1f4e93] dark:text-[#7da7f8]',
+    'focus:outline-none focus:ring-2 focus:ring-[#e8590c] dark:focus:ring-[#ff7a33]',
+  checkboxAccent: 'accent-[#e8590c] dark:accent-[#ff7a33]',
+  cardHover: 'hover:border-[#e8590c] dark:hover:border-[#ff7a33]',
+  eyebrowText: 'text-[#c94705] dark:text-[#ff9254]',
+  kpiValueText: 'text-[#c94705] dark:text-[#ff9254]',
   readOnlyBanner:
-    'bg-blue-50 dark:bg-blue-950/40 border-b border-blue-200 dark:border-blue-900/60 text-[#1c355e] dark:text-blue-200',
+    'bg-orange-50/80 dark:bg-orange-950/35 border-b border-orange-200/80 dark:border-orange-900/50 text-[#111827] dark:text-orange-100',
 };
 
 export const ROLE_COLOR_CLASSES: Record<UserRole, string> = {
-  admin: 'text-[#1f4e93] dark:text-blue-300',
+  admin: 'text-[#c94705] dark:text-[#ff9254]',
   comptable: 'text-[#4f7d2b] dark:text-emerald-400',
   caissier: 'text-orange-700 dark:text-orange-400',
   aide_comptable: 'text-amber-700 dark:text-amber-400',
@@ -60,41 +60,41 @@ export const ROLE_COLOR_CLASSES: Record<UserRole, string> = {
   dg: 'text-violet-700 dark:text-violet-400',
   dt: 'text-teal-700 dark:text-teal-400',
   magasinier: 'text-cyan-700 dark:text-cyan-400',
-  guerite: 'text-[#c2410c] dark:text-orange-400',
+  guerite: 'text-amber-800 dark:text-amber-400',
 };
 
 export const STATUT_SALARIE_COLOR: Record<StatutSalarie, string> = {
   Actif: 'text-[#4f7d2b] dark:text-emerald-400',
-  'En congé': 'text-[#c2410c] dark:text-orange-400',
-  Suspendu: 'text-amber-700 dark:text-amber-400',
+  'En congé': 'text-amber-700 dark:text-amber-400',
+  Suspendu: 'text-amber-800 dark:text-amber-300',
   Sorti: 'text-red-600 dark:text-red-400',
 };
 
 export const STATUT_PRESENCE_COLOR: Record<StatutPresence, string> = {
   Présent: 'text-[#4f7d2b] dark:text-emerald-400',
-  Retard: 'text-[#c2410c] dark:text-orange-400',
+  Retard: 'text-amber-700 dark:text-amber-400',
   Absent: 'text-red-600 dark:text-red-400',
   Congé: 'text-sky-700 dark:text-sky-400',
-  Mission: 'text-[#1f4e93] dark:text-blue-300',
+  Mission: 'text-[#c94705] dark:text-[#ff9254]',
 };
 
 export const STATUT_CONGE_COLOR: Record<StatutConge, string> = {
   Approuvé: 'text-[#4f7d2b] dark:text-emerald-400',
-  'En attente': 'text-[#c2410c] dark:text-orange-400',
+  'En attente': 'text-amber-700 dark:text-amber-400',
   Refusé: 'text-red-600 dark:text-red-400',
 };
 
 export const STATUT_FORMATION_COLOR: Record<StatutFormation, string> = {
   Planifiée: 'text-sky-700 dark:text-sky-400',
-  'En cours': 'text-[#1f4e93] dark:text-blue-300',
+  'En cours': 'text-[#c94705] dark:text-[#ff9254]',
   Terminée: 'text-[#4f7d2b] dark:text-emerald-400',
   Annulée: 'text-red-600 dark:text-red-400',
 };
 
 export function getEvaluationScoreColor(moyenne: number): string {
   if (moyenne >= 4) return 'text-[#4f7d2b] dark:text-emerald-400';
-  if (moyenne >= 3) return 'text-[#1f4e93] dark:text-blue-300';
-  if (moyenne >= 2) return 'text-[#c2410c] dark:text-orange-400';
+  if (moyenne >= 3) return 'text-[#c94705] dark:text-[#ff9254]';
+  if (moyenne >= 2) return 'text-amber-700 dark:text-amber-400';
   return 'text-red-600 dark:text-red-400';
 }
 
@@ -115,16 +115,16 @@ export const KANBAN_ETAPE_STYLE: Record<
     jobText: 'text-sky-700 dark:text-sky-400',
   },
   Entretien: {
-    columnTop: 'border-t-2 border-t-[#275195] dark:border-t-blue-400',
-    headerText: 'text-[#1c355e] dark:text-blue-300',
-    countText: 'text-[#1f4e93] dark:text-blue-300',
-    jobText: 'text-[#1f4e93] dark:text-blue-300',
+    columnTop: 'border-t-2 border-t-[#e8590c] dark:border-t-[#ff7a33]',
+    headerText: 'text-[#111827] dark:text-orange-200',
+    countText: 'text-[#c94705] dark:text-[#ff9254]',
+    jobText: 'text-[#c94705] dark:text-[#ff9254]',
   },
   Offre: {
-    columnTop: 'border-t-2 border-t-[#c2410c] dark:border-t-orange-400',
-    headerText: 'text-[#9a3412] dark:text-orange-300',
-    countText: 'text-[#c2410c] dark:text-orange-400',
-    jobText: 'text-[#c2410c] dark:text-orange-400',
+    columnTop: 'border-t-2 border-t-amber-600 dark:border-t-amber-400',
+    headerText: 'text-amber-900 dark:text-amber-300',
+    countText: 'text-amber-700 dark:text-amber-400',
+    jobText: 'text-amber-700 dark:text-amber-400',
   },
   Embauché: {
     columnTop: 'border-t-2 border-t-[#4f7d2b] dark:border-t-emerald-400',
@@ -149,12 +149,12 @@ export const GUERITE_CATEGORIE_STYLE: Record<
     labelText: 'text-[#4f7d2b] dark:text-emerald-400',
   },
   Visiteur: {
-    activeBtn: 'bg-[#275195] text-white border-[#275195] dark:bg-blue-600 dark:border-blue-600',
-    labelText: 'text-[#1f4e93] dark:text-blue-300',
+    activeBtn: 'bg-[#e8590c] text-white border-[#e8590c] dark:bg-[#e8590c] dark:border-[#e8590c]',
+    labelText: 'text-[#c94705] dark:text-[#ff9254]',
   },
   'Prestataire/Livreur': {
-    activeBtn: 'bg-[#c2410c] text-white border-[#c2410c] dark:bg-orange-600 dark:border-orange-600',
-    labelText: 'text-[#c2410c] dark:text-orange-400',
+    activeBtn: 'bg-amber-700 text-white border-amber-700 dark:bg-amber-600 dark:border-amber-600',
+    labelText: 'text-amber-700 dark:text-amber-400',
   },
   Véhicule: {
     activeBtn: 'bg-sky-700 text-white border-sky-700 dark:bg-sky-600 dark:border-sky-600',
@@ -164,7 +164,7 @@ export const GUERITE_CATEGORIE_STYLE: Record<
 
 export const TIERS_TYPE_COLOR: Record<TypeTiers, string> = {
   Client: 'text-[#4f7d2b] dark:text-emerald-400',
-  Fournisseur: 'text-[#1f4e93] dark:text-blue-300',
+  Fournisseur: 'text-[#c94705] dark:text-[#ff9254]',
   'Les deux': 'text-violet-700 dark:text-violet-400',
 };
 
@@ -180,16 +180,16 @@ export const ECRITURE_TYPE_COLOR: Record<TypeEcriture, string> = {
 
 export const MODE_PAIEMENT_COLOR: Record<ModePaiement, string> = {
   Espèces: 'text-[#4f7d2b] dark:text-emerald-400',
-  'Mobile Money': 'text-[#c2410c] dark:text-orange-400',
-  Virement: 'text-[#1f4e93] dark:text-blue-300',
+  'Mobile Money': 'text-[#c94705] dark:text-[#ff9254]',
+  Virement: 'text-slate-700 dark:text-slate-300',
   Chèque: 'text-sky-700 dark:text-sky-400',
 };
 
 export const AUDIT_ACTION_COLOR: Record<AuditAction, string> = {
   CREATION: 'text-[#4f7d2b] dark:text-emerald-400',
   ACTIVATION: 'text-[#4f7d2b] dark:text-emerald-400',
-  MODIFICATION: 'text-[#1f4e93] dark:text-blue-300',
-  CORRECTION: 'text-[#c2410c] dark:text-orange-400',
+  MODIFICATION: 'text-[#c94705] dark:text-[#ff9254]',
+  CORRECTION: 'text-amber-700 dark:text-amber-400',
   SUPPRESSION: 'text-red-600 dark:text-red-400',
   DESACTIVATION: 'text-red-600 dark:text-red-400',
 };

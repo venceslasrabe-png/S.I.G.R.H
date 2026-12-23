@@ -21,6 +21,7 @@ import {
   translateAuthError,
 } from '../services/authService';
 import { CreateCompanyPanel } from './CreateCompanyPanel';
+import { BaraProLogo } from './BaraProLogo';
 
 type AuthMode = 'login' | 'register' | 'reset';
 
@@ -136,50 +137,46 @@ export function AuthScreen() {
   return (
     <div className="min-h-screen overflow-x-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row">
       {/* Panneau gauche : compact sur mobile, complet sur desktop */}
-      <div className="lg:w-[44%] bg-[#1c355e] dark:bg-[#0f1f3a] text-slate-100 px-5 py-4 sm:p-8 lg:p-12 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#162b4d]">
+      <div className="lg:w-[44%] bg-[#111827] dark:bg-[#090d16] text-slate-100 px-5 py-4 sm:p-8 lg:p-12 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#1f2937]">
         <div className="flex items-center justify-between gap-3">
-          <img
-            src="/assets/aistudio/SIGRH_logo_fond_sombre_5ce4d962.png"
-            alt="S.I.G.R.H — Solution Intégrée de Gestion des Ressources Humaines"
-            className="h-10 sm:h-12 w-auto max-w-[230px] sm:max-w-[280px] object-contain"
-          />
+          <BaraProLogo showSubtitle />
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre'}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg border border-white/15 text-blue-100 hover:text-white hover:bg-white/10 transition-colors"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg border border-white/15 text-slate-200 hover:text-white hover:bg-white/10 transition-colors"
           >
             {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
           </button>
         </div>
 
         <div className="hidden lg:block space-y-6 max-w-md">
-          <p className="text-xs font-medium text-blue-200 tracking-wide">
-            Solution Intégrée de Gestion des Ressources Humaines · Zone FCFA
+          <p className="text-xs font-medium text-[#ff8547] tracking-wide">
+            BaraPro · Gestion intégrée RH, paie, stock &amp; comptabilité · Zone FCFA
           </p>
           <h1 className="text-3xl lg:text-4xl font-bold tracking-tight text-white leading-tight [text-wrap:balance]">
             Gestion RH, paie, caisse et contrôle d’accès pour votre entreprise.
           </h1>
-          <p className="text-sm text-blue-100/85 leading-relaxed">
+          <p className="text-sm text-slate-300 leading-relaxed">
             Chaque entreprise dispose de son espace cloud strictement isolé, d’une gestion des
             habilitations par rôle métier et d’une interface guérite conçue pour une saisie rapide
             sur téléphone ou tablette.
           </p>
 
-          <div className="pt-4 border-t border-white/15 space-y-3 text-sm text-blue-100/90">
+          <div className="pt-4 border-t border-white/15 space-y-3 text-sm text-slate-300">
             <div className="flex items-start gap-3">
-              <ShieldCheck className="w-5 h-5 text-blue-300 shrink-0 mt-0.5" />
+              <ShieldCheck className="w-5 h-5 text-[#ff8547] shrink-0 mt-0.5" />
               <span>Isolation stricte des données par entreprise et contrôle d’accès par rôle (Admin, Comptable, RH, DG, DT, Guérite).</span>
             </div>
             <div className="flex items-start gap-3">
-              <Building2 className="w-5 h-5 text-emerald-300 shrink-0 mt-0.5" />
+              <Building2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
               <span>Devise FCFA, dates JJ/MM/AAAA, journaux d’audit immuables et séparation confidentielle des rémunérations.</span>
             </div>
           </div>
         </div>
 
         <div className="hidden lg:flex text-xs text-slate-400 items-center gap-2">
-          <span>S.I.G.R.H</span>
+          <span>BaraPro</span>
           <span aria-hidden="true">·</span>
           <span>Afrique francophone</span>
           <span aria-hidden="true">·</span>
@@ -292,13 +289,13 @@ export function AuthScreen() {
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
                       placeholder="nom@entreprise.com"
-                      className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
+                      className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
                     />
                   </div>
                 </div>
 
                 {typedCreatorEmail && (
-                  <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 text-xs text-[#1c355e] dark:text-blue-200">
+                  <div className="p-3 rounded-lg bg-orange-50 dark:bg-orange-950/40 border border-orange-200 dark:border-orange-900/60 text-xs text-[#7c2d12] dark:text-orange-200">
                     Compte créateur reconnu : utilisez le bouton <strong>« Se connecter avec Google »</strong> ci-dessus pour accéder directement sans mot de passe à votre espace et à la rubrique <em>Créer une entreprise</em>.
                   </div>
                 )}
@@ -311,7 +308,7 @@ export function AuthScreen() {
                     <button
                       type="button"
                       onClick={() => switchMode('reset')}
-                      className="text-xs font-medium text-[#275195] dark:text-blue-400 hover:underline py-1"
+                      className="text-xs font-medium text-[#e8590c] dark:text-[#ff8547] hover:underline py-1"
                     >
                       Mot de passe oublié ?
                     </button>
@@ -326,7 +323,7 @@ export function AuthScreen() {
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full min-h-[44px] pl-10 pr-11 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
+                      className="w-full min-h-[44px] pl-10 pr-11 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
                     />
                     <button
                       type="button"
@@ -342,7 +339,7 @@ export function AuthScreen() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-[#275195] hover:bg-[#1c3e75] dark:bg-[#3664b0] dark:hover:bg-[#4677c7] disabled:opacity-60 text-white font-medium text-sm transition-colors"
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-[#e8590c] hover:bg-[#cf4d07] dark:bg-[#e8590c] dark:hover:bg-[#f0691e] disabled:opacity-60 text-white font-medium text-sm transition-colors"
                 >
                   {submitting ? 'Connexion en cours...' : 'Se connecter'}
                 </button>
@@ -384,7 +381,7 @@ export function AuthScreen() {
                     value={resetEmail}
                     onChange={(e) => setResetEmail(e.target.value)}
                     placeholder="nom@entreprise.com"
-                    className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#275195]"
+                    className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
                   />
                 </div>
               </div>
@@ -392,7 +389,7 @@ export function AuthScreen() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-[#275195] hover:bg-[#1c3e75] dark:bg-[#3664b0] dark:hover:bg-[#4677c7] disabled:opacity-60 text-white font-medium text-sm transition-colors"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-[#e8590c] hover:bg-[#cf4d07] dark:bg-[#e8590c] dark:hover:bg-[#f0691e] disabled:opacity-60 text-white font-medium text-sm transition-colors"
               >
                 {submitting ? 'Envoi en cours...' : 'Envoyer le lien de réinitialisation'}
               </button>

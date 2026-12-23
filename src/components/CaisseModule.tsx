@@ -988,7 +988,7 @@ export function CaisseModule() {
                   <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-slate-500">Journal &amp; compte trésorerie :</span>
-                      <span className="font-mono font-semibold text-[#1f4e93] dark:text-blue-300">
+                      <span className="font-mono font-semibold text-[#c94705] dark:text-[#ff9254]">
                         {treso.journalCode} · {treso.compteNumero} ({treso.compteIntitule})
                       </span>
                     </div>
@@ -1035,7 +1035,7 @@ export function CaisseModule() {
                                 <option value={18}>18 % — TVA incluse dans le montant TTC ({compteTva})</option>
                               </select>
                               {breakdown && (
-                                <p className="text-[11px] font-mono tabular-nums text-[#1f4e93] dark:text-blue-300">
+                                <p className="text-[11px] font-mono tabular-nums text-[#c94705] dark:text-[#ff9254]">
                                   Ventilation auto : HT {formatFCFA(breakdown.montantHT)} · TVA {compteTva} {formatFCFA(breakdown.montantTVA)} · TTC {formatFCFA(parsed.value)}
                                 </p>
                               )}

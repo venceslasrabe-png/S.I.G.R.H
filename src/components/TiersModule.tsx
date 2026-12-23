@@ -743,7 +743,7 @@ export function TiersModule() {
   const renderSoldeColor = (val: number) => {
     if (val > 0) return 'text-red-600 dark:text-red-400';
     if (val === 0) return 'text-[#4f7d2b] dark:text-emerald-400';
-    return 'text-[#1f4e93] dark:text-blue-300';
+    return 'text-[#c94705] dark:text-[#ff9254]';
   };
 
   const renderBalanceColumnsForTiers = (t: Tiers, summary: TiersFinancialSummary) => {
@@ -774,7 +774,7 @@ export function TiersModule() {
         facture: <span className="font-mono tabular-nums">{formatFCFA(summary.factureFournisseur)}</span>,
         regle: (
           <div>
-            <div className="font-mono tabular-nums text-[#1f4e93] dark:text-blue-300">
+            <div className="font-mono tabular-nums text-[#c94705] dark:text-[#ff9254]">
               {formatFCFA(summary.payeFournisseur)}
             </div>
             <div className="text-[11px] text-slate-400">Payé</div>
@@ -804,7 +804,7 @@ export function TiersModule() {
           <div className="text-[#4f7d2b] dark:text-emerald-400">
             <span className="text-slate-400 font-sans">Enc. :</span> {formatFCFA(summary.encaisseClient)}
           </div>
-          <div className="text-[#1f4e93] dark:text-blue-300">
+          <div className="text-[#c94705] dark:text-[#ff9254]">
             <span className="text-slate-400 font-sans">Payé :</span> {formatFCFA(summary.payeFournisseur)}
           </div>
         </div>
@@ -859,7 +859,7 @@ export function TiersModule() {
             disabled={filtered.length === 0}
             className="min-h-[42px] px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
           >
-            <FileText className="w-4 h-4 text-[#1f4e93] dark:text-blue-300" />
+            <FileText className="w-4 h-4 text-[#c94705] dark:text-[#ff9254]" />
             <span>PDF</span>
           </button>
           {canWrite && (
@@ -1327,7 +1327,7 @@ export function TiersModule() {
                   }
                   className="min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5"
                 >
-                  <Download className="w-4 h-4 text-[#1f4e93]" />
+                  <Download className="w-4 h-4 text-[#c94705]" />
                   <span>Relevé PDF</span>
                 </button>
                 <button
@@ -1382,7 +1382,7 @@ export function TiersModule() {
               {(selected.type === 'Fournisseur' || selected.type === 'Les deux') && (
                 <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#1f4e93] dark:text-blue-300">
+                    <span className="text-xs font-semibold text-[#c94705] dark:text-[#ff9254]">
                       Compte Fournisseur ({selected.compteFournisseur || '401'})
                     </span>
                     {selectedSummary.enRetardFournisseur && (
@@ -1396,7 +1396,7 @@ export function TiersModule() {
                     </div>
                     <div>
                       <p className="text-slate-400">Total payé</p>
-                      <p className="font-mono font-semibold tabular-nums text-[#1f4e93] dark:text-blue-300 mt-0.5">{formatFCFA(selectedSummary.payeFournisseur)}</p>
+                      <p className="font-mono font-semibold tabular-nums text-[#c94705] dark:text-[#ff9254] mt-0.5">{formatFCFA(selectedSummary.payeFournisseur)}</p>
                     </div>
                     <div>
                       <p className="text-slate-400">Solde à payer</p>
@@ -1547,7 +1547,7 @@ export function TiersModule() {
                           <button
                             type="button"
                             onClick={() => openEnregistrerPaiement(selected, f)}
-                            className="px-2.5 py-1.5 rounded-lg bg-[#275195] text-white text-[11px] font-medium"
+                            className="px-2.5 py-1.5 rounded-lg bg-[#e8590c] text-white text-[11px] font-medium"
                           >
                             Régler
                           </button>
@@ -2021,7 +2021,7 @@ export function TiersModule() {
                     </div>
                     <div className="flex justify-between pt-1 border-t border-slate-200 dark:border-slate-800">
                       <span className="font-semibold">Total TTC :</span>
-                      <span className="font-mono font-bold text-[#1f4e93] dark:text-blue-300">{formatFCFA(tva.montantTTC)}</span>
+                      <span className="font-mono font-bold text-[#c94705] dark:text-[#ff9254]">{formatFCFA(tva.montantTTC)}</span>
                     </div>
                     <p className="text-[11px] text-slate-400 pt-0.5">
                       Écriture auto ({fSens === 'Client' ? 'Journal VTE' : 'Journal ACH'}) :{' '}
@@ -2277,7 +2277,7 @@ export function TiersModule() {
                   }
                   className="min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  <FileText className="w-4 h-4 text-[#1f4e93]" />
+                  <FileText className="w-4 h-4 text-[#c94705]" />
                   <span>PDF</span>
                 </button>
                 <button
@@ -2313,7 +2313,7 @@ export function TiersModule() {
                       <tr key={`${r.tiers.id}-${r.sens}`}>
                         <td className="py-2.5 px-3 font-medium">{r.tiers.nom}</td>
                         <td className="py-2.5 px-3">
-                          <span className={r.sens.startsWith('Client') ? 'text-[#4f7d2b] font-semibold' : 'text-[#1f4e93] font-semibold'}>
+                          <span className={r.sens.startsWith('Client') ? 'text-[#4f7d2b] font-semibold' : 'text-[#c94705] font-semibold'}>
                             {r.sens}
                           </span>
                           <span className="font-mono text-slate-400 ml-1">({r.compte})</span>

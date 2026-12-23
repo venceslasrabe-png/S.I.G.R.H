@@ -408,7 +408,7 @@ export function PresencesModule() {
                         </strong>
                       </div>
                       <div>Congés : <strong className="font-mono">{r.conges} j</strong></div>
-                      <div>H. Sup : <strong className="font-mono text-[#1f4e93] dark:text-blue-300">{r.heuresSup} h</strong></div>
+                      <div>H. Sup : <strong className="font-mono text-[#c94705] dark:text-[#ff9254]">{r.heuresSup} h</strong></div>
                     </div>
                   </div>
                 ))}
@@ -470,7 +470,7 @@ export function PresencesModule() {
                         <td
                           className={`py-3 px-4 text-right font-mono tabular-nums ${
                             r.heuresSup > 0
-                              ? 'text-[#1f4e93] dark:text-blue-300 font-medium'
+                              ? 'text-[#c94705] dark:text-[#ff9254] font-medium'
                               : 'text-slate-400 dark:text-slate-500'
                           }`}
                         >

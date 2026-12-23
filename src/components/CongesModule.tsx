@@ -352,7 +352,7 @@ export function CongesModule() {
                           <button
                             type="button"
                             onClick={() => generateTitreCongePdf(session.entreprise, c)}
-                            className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-[#1f4e93] dark:text-blue-300 inline-flex items-center gap-1.5"
+                            className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-[#c94705] dark:text-[#ff9254] inline-flex items-center gap-1.5"
                           >
                             <FileText className="w-3.5 h-3.5" />
                             <span>Titre PDF</span>
@@ -453,7 +453,7 @@ export function CongesModule() {
                                   type="button"
                                   onClick={() => generateTitreCongePdf(session.entreprise, c)}
                                   aria-label="Télécharger titre de congé PDF"
-                                  className="min-h-[40px] px-2.5 rounded-lg text-[#1f4e93] dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 inline-flex items-center gap-1 text-xs font-medium"
+                                  className="min-h-[40px] px-2.5 rounded-lg text-[#c94705] dark:text-[#ff9254] hover:bg-orange-50 dark:hover:bg-orange-950/40 inline-flex items-center gap-1 text-xs font-medium"
                                 >
                                   <FileText className="w-4 h-4" />
                                   <span>Titre PDF</span>
