@@ -706,7 +706,7 @@ export function FormationsEvaluationsModule() {
                         onClick={() => setECriteres((c) => ({ ...c, [key]: score }))}
                         className={`w-10 h-10 rounded-lg text-sm font-mono font-semibold border ${
                           eCriteres[key] === score
-                            ? 'bg-[#e8590c] dark:bg-[#e8590c] text-white border-[#e8590c] dark:border-[#e8590c]'
+                            ? 'bg-[#e6590b] dark:bg-[#e6590b] text-white border-[#e6590b] dark:border-[#e6590b]'
                             : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
                         }`}
                       >

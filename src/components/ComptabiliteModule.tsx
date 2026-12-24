@@ -1184,7 +1184,7 @@ export function ComptabiliteModule() {
                     }
                     className="min-h-[42px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5"
                   >
-                    <FileDown className="w-4 h-4 text-[#e8590c]" />
+                    <FileDown className="w-4 h-4 text-[#e6590b]" />
                     <span>PDF</span>
                   </button>
                 </>
@@ -1201,7 +1201,7 @@ export function ComptabiliteModule() {
                     onClick={() => void handleSeedDemo()}
                     className="min-h-[42px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-60"
                   >
-                    <Sparkles className="w-4 h-4 text-[#e8590c]" />
+                    <Sparkles className="w-4 h-4 text-[#e6590b]" />
                     <span>{seedingDemo ? 'Chargement...' : 'Données démo Phase 1'}</span>
                   </button>
                 )}
@@ -1795,7 +1795,7 @@ export function ComptabiliteModule() {
                     key={d.entrepriseId}
                     className={`p-4 rounded-xl border ${
                       isActive
-                        ? 'border-[#e8590c] bg-orange-50/50 dark:bg-orange-950/30'
+                        ? 'border-[#e6590b] bg-orange-50/50 dark:bg-orange-950/30'
                         : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
                     } flex items-center justify-between gap-3`}
                   >
@@ -1812,7 +1812,7 @@ export function ComptabiliteModule() {
                         type="button"
                         disabled={switchingDossier}
                         onClick={() => void handleSwitchDossier(d.entrepriseId)}
-                        className="min-h-[36px] px-3 rounded-lg bg-[#e8590c] text-white text-xs font-medium shrink-0"
+                        className="min-h-[36px] px-3 rounded-lg bg-[#e6590b] text-white text-xs font-medium shrink-0"
                       >
                         Ouvrir
                       </button>
@@ -1916,7 +1916,7 @@ export function ComptabiliteModule() {
                           <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                             <span>{meta.label}</span>
                             {isMine && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#e8590c] text-white">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#e6590b] text-white">
                                 Actif
                               </span>
                             )}
@@ -2203,7 +2203,7 @@ export function ComptabiliteModule() {
                   type="button"
                   disabled={savingEcriture || !draftBalance.isBalanced}
                   onClick={() => void handleSaveEcriture('Brouillon')}
-                  className="min-h-[44px] px-4 py-2 rounded-lg border border-[#e8590c] text-[#e8590c] dark:text-[#ff9254] hover:bg-orange-50 dark:hover:bg-orange-950/40 text-sm font-medium disabled:opacity-50"
+                  className="min-h-[44px] px-4 py-2 rounded-lg border border-[#e6590b] text-[#e6590b] dark:text-[#ff9254] hover:bg-orange-50 dark:hover:bg-orange-950/40 text-sm font-medium disabled:opacity-50"
                 >
                   Enregistrer en Brouillon
                 </button>
@@ -2406,7 +2406,7 @@ export function ComptabiliteModule() {
                   type="checkbox"
                   checked={cptLettrable}
                   onChange={(e) => setCptLettrable(e.target.checked)}
-                  className="w-4 h-4 accent-[#e8590c]"
+                  className="w-4 h-4 accent-[#e6590b]"
                 />
                 <span>Compte lettrable (suivi tiers / rapprochement)</span>
               </label>
@@ -2618,7 +2618,7 @@ export function ComptabiliteModule() {
                   type="checkbox"
                   checked={exeCourant}
                   onChange={(e) => setExeCourant(e.target.checked)}
-                  className="w-4 h-4 accent-[#e8590c]"
+                  className="w-4 h-4 accent-[#e6590b]"
                 />
                 <span>Définir comme exercice courant par défaut</span>
               </label>

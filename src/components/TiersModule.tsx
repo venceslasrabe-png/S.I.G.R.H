@@ -1547,7 +1547,7 @@ export function TiersModule() {
                           <button
                             type="button"
                             onClick={() => openEnregistrerPaiement(selected, f)}
-                            className="px-2.5 py-1.5 rounded-lg bg-[#e8590c] text-white text-[11px] font-medium"
+                            className="px-2.5 py-1.5 rounded-lg bg-[#e6590b] text-white text-[11px] font-medium"
                           >
                             Régler
                           </button>

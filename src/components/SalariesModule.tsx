@@ -1012,7 +1012,7 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
                       </p>
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <label className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer">
-                          <ImagePlus className="w-4 h-4 text-[#e8590c] dark:text-[#ff8547]" />
+                          <ImagePlus className="w-4 h-4 text-[#e6590b] dark:text-[#ff8547]" />
                           <span>
                             {photoProcessing
                               ? 'Traitement...'
@@ -1127,7 +1127,7 @@ export function SalariesModule({ onOpenDepartementsSettings }: SalariesModulePro
                             setFormOpen(false);
                             onOpenDepartementsSettings();
                           }}
-                          className="text-[11px] font-medium text-[#e8590c] dark:text-[#ff8547] hover:underline"
+                          className="text-[11px] font-medium text-[#e6590b] dark:text-[#ff8547] hover:underline"
                         >
                           Gérer les départements
                         </button>

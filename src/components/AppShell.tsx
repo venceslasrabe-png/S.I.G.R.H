@@ -92,7 +92,7 @@ export function AppShell({
   if (utilisateur.role === 'guerite') {
     return (
       <div className={`min-h-screen overflow-x-hidden ${BRAND_COLORS.canvasBg} text-slate-900 dark:text-slate-100 flex flex-col`}>
-        <header className="sticky top-0 z-30 h-14 px-4 bg-[#111827] dark:bg-[#090d16] text-white border-b border-white/10 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-30 h-14 px-4 bg-[#13203c] text-white border-b border-white/10 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <CompanyLogo
               logoDataUrl={entreprise.logoDataUrl}
@@ -148,7 +148,7 @@ export function AppShell({
   return (
     <div className={`min-h-screen overflow-x-hidden ${BRAND_COLORS.canvasBg} text-slate-900 dark:text-slate-100 flex`}>
       {/* Barre latérale Desktop — Bleu Marine fidèle au modèle */}
-      <aside className={`hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 ${BRAND_COLORS.sidebarBg} border-r border-[#1f2937] dark:border-slate-800`}>
+      <aside className={`hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 ${BRAND_COLORS.sidebarBg} border-r border-[#0d1629] dark:border-slate-800`}>
         <div className="px-4 py-3.5 border-b border-white/10 space-y-3">
           <BaraProLogo showSubtitle />
           <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-white/10 border border-white/10 min-w-0">
@@ -352,7 +352,7 @@ export function AppShell({
               companyName={entreprise.nom}
               fallbackLetter="B"
               className="lg:hidden w-7 h-7 rounded-md"
-              fallbackClassName="bg-[#111827] text-white font-bold text-xs"
+              fallbackClassName="bg-[#13203c] text-white font-bold text-xs"
             />
             <div className="flex items-center gap-2 text-sm min-w-0">
               <span className="hidden sm:inline text-slate-500 dark:text-slate-400 truncate">

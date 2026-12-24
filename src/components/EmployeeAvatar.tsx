@@ -68,7 +68,7 @@ export function EmployeeAvatar({
   const initials = computeInitials(prenoms, nom, nomComplet);
   return (
     <div
-      className={`${sizeCls} shrink-0 flex items-center justify-center font-semibold select-none bg-[#e8590c]/10 text-[#c94705] dark:bg-[#e8590c]/20 dark:text-orange-200 border border-[#e8590c]/20 dark:border-orange-400/25 ${className}`}
+      className={`${sizeCls} shrink-0 flex items-center justify-center font-semibold select-none bg-[#e6590b]/10 text-[#c94705] dark:bg-[#e6590b]/20 dark:text-orange-200 border border-[#e6590b]/20 dark:border-orange-400/25 ${className}`}
       aria-hidden="true"
     >
       {initials}

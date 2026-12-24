@@ -421,7 +421,7 @@ export function GueriteModule() {
             onClick={() => setView('journal')}
             className={`col-span-2 sm:col-span-1 min-h-[52px] sm:min-h-[60px] px-4 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors border ${
               view === 'journal'
-                ? 'bg-[#e8590c] dark:bg-[#e8590c] text-white border-[#e8590c] dark:border-[#e8590c]'
+                ? 'bg-[#e6590b] dark:bg-[#e6590b] text-white border-[#e6590b] dark:border-[#e6590b]'
                 : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
           >
@@ -447,7 +447,7 @@ export function GueriteModule() {
             onClick={() => setView('journal')}
             className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium border ${
               view === 'journal'
-                ? 'bg-[#e8590c] dark:bg-[#e8590c] text-white border-[#e8590c] dark:border-[#e8590c]'
+                ? 'bg-[#e6590b] dark:bg-[#e6590b] text-white border-[#e6590b] dark:border-[#e6590b]'
                 : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
             }`}
           >

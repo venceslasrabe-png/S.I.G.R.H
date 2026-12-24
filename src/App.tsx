@@ -81,7 +81,7 @@ function WorkspaceRouter() {
         className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#f6f7f9] dark:bg-slate-950 text-slate-600 dark:text-slate-300 px-4"
       >
         <svg
-          className="w-12 h-12 text-[#e8590c] dark:text-[#ff7a33] animate-spin"
+          className="w-12 h-12 text-[#e6590b] dark:text-[#ff7a33] animate-spin"
           viewBox="0 0 48 48"
           fill="none"
           aria-hidden="true"

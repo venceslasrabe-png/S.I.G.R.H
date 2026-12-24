@@ -13,10 +13,10 @@ import {
 } from '../types';
 
 /**
- * Palette BaraPro — Harmonisée avec le logo officiel (#ffffff + #e8590c) :
+ * Palette BaraPro — Harmonisée avec le logo officiel (#13203c + #ffffff + #e6590b) :
  *
- * - Barre latérale & Titres : Anthracite profond (#111827 / dark #090d16)
- * - Marque, Actions principales, KPIs & Actif : Orange BaraPro (#e8590c / #c94705)
+ * - Barre latérale & En-têtes : Bleu Nuit BaraPro (#13203c)
+ * - Marque, Actions principales, KPIs & Actif : Orange BaraPro (#e6590b / #c94705)
  * - Positif / Validé / CDD / Entrée : Vert Forêt (#4f7d2b / emerald-700)
  * - Attention / En attente / Retard / Stage : Ambre (amber-700 / amber-400)
  * - Information / Sortie Guérite / Congé : Bleu Ciel (sky-700)
@@ -24,25 +24,25 @@ import {
  */
 
 export const BRAND_COLORS = {
-  sidebarBg: 'bg-[#111827] dark:bg-[#090d16] text-slate-100',
-  sidebarActiveNav: 'bg-[#e8590c] text-white font-semibold shadow-xs',
+  sidebarBg: 'bg-[#13203c] text-slate-100',
+  sidebarActiveNav: 'bg-[#e6590b] text-white font-semibold shadow-xs',
   sidebarInactiveNav:
     'text-slate-300 hover:bg-white/10 hover:text-white',
   canvasBg: 'bg-[#f6f7f9] dark:bg-slate-950',
-  logoBg: 'bg-[#e8590c] dark:bg-[#e8590c] text-white',
+  logoBg: 'bg-[#e6590b] dark:bg-[#e6590b] text-white',
   primaryBtn:
-    'bg-[#e8590c] hover:bg-[#cf4d07] dark:bg-[#e8590c] dark:hover:bg-[#f0691e] text-white',
+    'bg-[#e6590b] hover:bg-[#cf4d07] dark:bg-[#e6590b] dark:hover:bg-[#f0691e] text-white',
   secondaryOutlineBtn:
-    'border border-[#e8590c] dark:border-[#ff7a33] text-[#c94705] dark:text-[#ff9254] hover:bg-orange-50 dark:hover:bg-orange-950/40',
+    'border border-[#e6590b] dark:border-[#ff7a33] text-[#c94705] dark:text-[#ff9254] hover:bg-orange-50 dark:hover:bg-orange-950/40',
   activeNav:
     'bg-orange-50 dark:bg-orange-950/50 text-[#c94705] dark:text-[#ff9254]',
-  activeMobileNav: 'text-[#e8590c] dark:text-[#ff8547]',
+  activeMobileNav: 'text-[#e6590b] dark:text-[#ff8547]',
   activeTabBorder:
-    'border-[#e8590c] dark:border-[#ff7a33] text-[#c94705] dark:text-[#ff9254]',
+    'border-[#e6590b] dark:border-[#ff7a33] text-[#c94705] dark:text-[#ff9254]',
   inputFocus:
-    'focus:outline-none focus:ring-2 focus:ring-[#e8590c] dark:focus:ring-[#ff7a33]',
-  checkboxAccent: 'accent-[#e8590c] dark:accent-[#ff7a33]',
-  cardHover: 'hover:border-[#e8590c] dark:hover:border-[#ff7a33]',
+    'focus:outline-none focus:ring-2 focus:ring-[#e6590b] dark:focus:ring-[#ff7a33]',
+  checkboxAccent: 'accent-[#e6590b] dark:accent-[#ff7a33]',
+  cardHover: 'hover:border-[#e6590b] dark:hover:border-[#ff7a33]',
   eyebrowText: 'text-[#c94705] dark:text-[#ff9254]',
   kpiValueText: 'text-[#c94705] dark:text-[#ff9254]',
   readOnlyBanner:
@@ -115,7 +115,7 @@ export const KANBAN_ETAPE_STYLE: Record<
     jobText: 'text-sky-700 dark:text-sky-400',
   },
   Entretien: {
-    columnTop: 'border-t-2 border-t-[#e8590c] dark:border-t-[#ff7a33]',
+    columnTop: 'border-t-2 border-t-[#e6590b] dark:border-t-[#ff7a33]',
     headerText: 'text-[#111827] dark:text-orange-200',
     countText: 'text-[#c94705] dark:text-[#ff9254]',
     jobText: 'text-[#c94705] dark:text-[#ff9254]',
@@ -149,7 +149,7 @@ export const GUERITE_CATEGORIE_STYLE: Record<
     labelText: 'text-[#4f7d2b] dark:text-emerald-400',
   },
   Visiteur: {
-    activeBtn: 'bg-[#e8590c] text-white border-[#e8590c] dark:bg-[#e8590c] dark:border-[#e8590c]',
+    activeBtn: 'bg-[#e6590b] text-white border-[#e6590b] dark:bg-[#e6590b] dark:border-[#e6590b]',
     labelText: 'text-[#c94705] dark:text-[#ff9254]',
   },
   'Prestataire/Livreur': {

@@ -126,8 +126,8 @@ const CONTRACT_CHART_META: Record<
   { fillClass: string; swatchClass: string }
 > = {
   CDI: {
-    fillClass: 'fill-[#e8590c] dark:fill-[#f0691e]',
-    swatchClass: 'bg-[#e8590c] dark:bg-[#f0691e]',
+    fillClass: 'fill-[#e6590b] dark:fill-[#f0691e]',
+    swatchClass: 'bg-[#e6590b] dark:bg-[#f0691e]',
   },
   CDD: {
     fillClass: 'fill-[#4f7d2b] dark:fill-emerald-500',

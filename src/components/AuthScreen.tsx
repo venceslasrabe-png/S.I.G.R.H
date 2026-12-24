@@ -137,7 +137,7 @@ export function AuthScreen() {
   return (
     <div className="min-h-screen overflow-x-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row">
       {/* Panneau gauche : compact sur mobile, complet sur desktop */}
-      <div className="lg:w-[44%] bg-[#111827] dark:bg-[#090d16] text-slate-100 px-5 py-4 sm:p-8 lg:p-12 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#1f2937]">
+      <div className="lg:w-[44%] bg-[#13203c] text-slate-100 px-5 py-4 sm:p-8 lg:p-12 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#0d1629]">
         <div className="flex items-center justify-between gap-3">
           <BaraProLogo showSubtitle />
           <button
@@ -289,7 +289,7 @@ export function AuthScreen() {
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
                       placeholder="nom@entreprise.com"
-                      className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
+                      className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e6590b]"
                     />
                   </div>
                 </div>
@@ -308,7 +308,7 @@ export function AuthScreen() {
                     <button
                       type="button"
                       onClick={() => switchMode('reset')}
-                      className="text-xs font-medium text-[#e8590c] dark:text-[#ff8547] hover:underline py-1"
+                      className="text-xs font-medium text-[#e6590b] dark:text-[#ff8547] hover:underline py-1"
                     >
                       Mot de passe oublié ?
                     </button>
@@ -323,7 +323,7 @@ export function AuthScreen() {
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full min-h-[44px] pl-10 pr-11 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
+                      className="w-full min-h-[44px] pl-10 pr-11 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e6590b]"
                     />
                     <button
                       type="button"
@@ -339,7 +339,7 @@ export function AuthScreen() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-[#e8590c] hover:bg-[#cf4d07] dark:bg-[#e8590c] dark:hover:bg-[#f0691e] disabled:opacity-60 text-white font-medium text-sm transition-colors"
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-[#e6590b] hover:bg-[#cf4d07] dark:bg-[#e6590b] dark:hover:bg-[#f0691e] disabled:opacity-60 text-white font-medium text-sm transition-colors"
                 >
                   {submitting ? 'Connexion en cours...' : 'Se connecter'}
                 </button>
@@ -381,7 +381,7 @@ export function AuthScreen() {
                     value={resetEmail}
                     onChange={(e) => setResetEmail(e.target.value)}
                     placeholder="nom@entreprise.com"
-                    className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
+                    className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e6590b]"
                   />
                 </div>
               </div>
@@ -389,7 +389,7 @@ export function AuthScreen() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-[#e8590c] hover:bg-[#cf4d07] dark:bg-[#e8590c] dark:hover:bg-[#f0691e] disabled:opacity-60 text-white font-medium text-sm transition-colors"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-[#e6590b] hover:bg-[#cf4d07] dark:bg-[#e6590b] dark:hover:bg-[#f0691e] disabled:opacity-60 text-white font-medium text-sm transition-colors"
               >
                 {submitting ? 'Envoi en cours...' : 'Envoyer le lien de réinitialisation'}
               </button>

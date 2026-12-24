@@ -2582,7 +2582,7 @@ export function StockModule() {
           <div className="w-full max-w-3xl max-h-[92dvh] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <ClipboardCheck className="w-5 h-5 text-[#e8590c] dark:text-[#ff8547]" />
+                <ClipboardCheck className="w-5 h-5 text-[#e6590b] dark:text-[#ff8547]" />
                 <h3 className="text-base font-semibold">Comptage d’inventaire physique</h3>
               </div>
               <button

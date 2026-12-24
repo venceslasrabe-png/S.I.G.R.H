@@ -257,7 +257,7 @@ export function CreateCompanyPanel({
               type="button"
               disabled={submitting}
               onClick={() => void handleVerifyViaGoogle()}
-              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#e8590c] text-white font-medium"
+              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#e6590b] text-white font-medium"
             >
               Valider via Google (1 clic)
             </button>
@@ -346,7 +346,7 @@ export function CreateCompanyPanel({
               value={entrepriseNom}
               onChange={(e) => setEntrepriseNom(e.target.value)}
               placeholder="Ex. Sahel Distribution SARL"
-              className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
+              className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e6590b]"
             />
           </div>
         </div>
@@ -360,7 +360,7 @@ export function CreateCompanyPanel({
               id="reg-sector"
               value={secteur}
               onChange={(e) => setSecteur(e.target.value)}
-              className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
+              className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e6590b]"
             >
               {SECTEURS.map((s) => (
                 <option key={s} value={s}>
@@ -382,7 +382,7 @@ export function CreateCompanyPanel({
                 value={telephone}
                 onChange={(e) => setTelephone(e.target.value)}
                 placeholder="+225 07..."
-                className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
+                className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e6590b]"
               />
             </div>
           </div>
@@ -401,7 +401,7 @@ export function CreateCompanyPanel({
               value={adminNom}
               onChange={(e) => setAdminNom(e.target.value)}
               placeholder="Ex. Venceslas Rabe"
-              className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
+              className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e6590b]"
             />
           </div>
         </div>
@@ -422,7 +422,7 @@ export function CreateCompanyPanel({
                   value={regEmail}
                   onChange={(e) => setRegEmail(e.target.value)}
                   placeholder="admin@entreprise.com"
-                  className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
+                  className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e6590b]"
                 />
               </div>
             </div>
@@ -441,7 +441,7 @@ export function CreateCompanyPanel({
                   value={regPassword}
                   onChange={(e) => setRegPassword(e.target.value)}
                   placeholder="6 car. min."
-                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e6590b]"
                 />
               </div>
 
@@ -458,7 +458,7 @@ export function CreateCompanyPanel({
                   value={regPasswordConfirm}
                   onChange={(e) => setRegPasswordConfirm(e.target.value)}
                   placeholder="Répéter"
-                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#e6590b]"
                 />
               </div>
             </div>
@@ -468,7 +468,7 @@ export function CreateCompanyPanel({
                 type="checkbox"
                 checked={showPassword}
                 onChange={(e) => setShowPassword(e.target.checked)}
-                className="w-4 h-4 accent-[#e8590c]"
+                className="w-4 h-4 accent-[#e6590b]"
               />
               <span>Afficher les mots de passe</span>
             </label>
@@ -480,7 +480,7 @@ export function CreateCompanyPanel({
             type="checkbox"
             checked={includeDemoData}
             onChange={(e) => setIncludeDemoData(e.target.checked)}
-            className="mt-1 w-4 h-4 accent-[#e8590c]"
+            className="mt-1 w-4 h-4 accent-[#e6590b]"
           />
           <span className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             Inclure des données de démonstration facultatives (5 fiches salariés fictives avec rémunérations en FCFA).

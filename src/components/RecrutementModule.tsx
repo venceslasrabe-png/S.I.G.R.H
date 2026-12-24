@@ -499,7 +499,7 @@ export function RecrutementModule({ onOpenDepartementsSettings }: RecrutementMod
                           setShowForm(false);
                           onOpenDepartementsSettings();
                         }}
-                        className="text-[11px] font-medium text-[#e8590c] dark:text-[#ff8547] hover:underline"
+                        className="text-[11px] font-medium text-[#e6590b] dark:text-[#ff8547] hover:underline"
                       >
                         Gérer
                       </button>

@@ -511,7 +511,7 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
                 </p>
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <label className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer">
-                    <ImagePlus className="w-4 h-4 text-[#e8590c] dark:text-[#ff8547]" />
+                    <ImagePlus className="w-4 h-4 text-[#e6590b] dark:text-[#ff8547]" />
                     <span>{logoProcessing ? 'Traitement...' : logoDataUrl ? 'Changer le logo' : 'Importer un logo'}</span>
                     <input
                       type="file"
@@ -973,7 +973,7 @@ export function SettingsModule({ initialTab = 'general' }: SettingsModuleProps) 
                   }
                   className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 self-start sm:self-auto"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#e8590c]" />
+                  <Sparkles className="w-3.5 h-3.5 text-[#e6590b]" />
                   <span>Ajouter des départements types</span>
                 </button>
               )}

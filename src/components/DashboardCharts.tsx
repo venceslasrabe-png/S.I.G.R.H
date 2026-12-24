@@ -163,7 +163,7 @@ export function DepartmentBarChart({
                     className={`transition-opacity ${
                       isHov
                         ? 'fill-[#cf4d07] dark:fill-[#ff8547] opacity-100'
-                        : 'fill-[#e8590c] dark:fill-[#f0691e] opacity-95'
+                        : 'fill-[#e6590b] dark:fill-[#f0691e] opacity-95'
                     }`}
                   />
                 </g>
