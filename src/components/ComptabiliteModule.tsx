@@ -32,8 +32,11 @@ import {
   inferSensNormalFromClasse,
   MODELES_SAISIE_SYSCOHADA,
   ModeleSaisieSYSCOHADA,
+  normalizeCompteNumero,
 } from '../lib/syscohadaPlanComptable';
 import { formatReadableError } from '../lib/firebase';
+import { getSyscohadaCatalogLabel } from '../lib/syscohadaCatalog';
+import { CompteAutocompleteInput } from './CompteAutocompleteInput';
 import { MontantFcfaInput } from './MontantFcfaInput';
 import { listUserDossiers, switchActiveDossier } from '../services/authService';
 import {
@@ -595,12 +598,13 @@ export function ComptabiliteModule() {
         if (!cRes.valid) {
           throw new Error(`Ligne ${idx + 1} (Crédit) : ${cRes.error}`);
         }
-        const cpt = comptesMap.get(ln.compteNumero);
+        const compteNumero = normalizeCompteNumero(ln.compteNumero);
+        const cpt = comptesMap.get(compteNumero);
         const tiers = ln.tiersId ? tiersList.find((t) => t.id === ln.tiersId) : undefined;
         return {
           ordre: idx + 1,
-          compteNumero: ln.compteNumero,
-          compteIntitule: cpt?.intitule || '',
+          compteNumero,
+          compteIntitule: cpt?.intitule || getSyscohadaCatalogLabel(compteNumero) || '',
           tiersId: tiers?.id || '',
           tiersNom: tiers?.nom || '',
           libelle: (ln.libelle || formLibelle).trim(),
@@ -2075,18 +2079,14 @@ export function ComptabiliteModule() {
                       <label className="block text-[11px] font-medium text-slate-500">
                         Compte SYSCOHADA #{idx + 1} *
                       </label>
-                      <select
+                      <CompteAutocompleteInput
                         value={ln.compteNumero}
-                        onChange={(e) => updateDraftLine(ln.key, { compteNumero: e.target.value })}
-                        className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono"
-                      >
-                        <option value="">-- Choisir un compte --</option>
-                        {activeComptes.map((c) => (
-                          <option key={c.id} value={c.numero}>
-                            {c.numero} — {c.intitule}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(nextVal) => updateDraftLine(ln.key, { compteNumero: nextVal })}
+                        options={activeComptes.map((c) => ({ numero: c.numero, intitule: c.intitule }))}
+                        placeholder="Code (ex. 411) ou libellé..."
+                        ariaLabel={`Compte SYSCOHADA ligne ${idx + 1}`}
+                        digitsOnly={false}
+                      />
                     </div>
 
                     <div className="sm:col-span-2 space-y-1">
@@ -2360,7 +2360,7 @@ export function ComptabiliteModule() {
                   required
                   value={cptNumero}
                   onChange={(e) => handleCptNumeroChange(e.target.value)}
-                  placeholder="Ex. 628200"
+                  placeholder="Ex. 628"
                   className="w-full min-h-[42px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
                 />
               </div>
@@ -2512,12 +2512,15 @@ export function ComptabiliteModule() {
                 </div>
                 <div className="space-y-1">
                   <label className="block text-xs font-medium">Compte contrepartie</label>
-                  <input
-                    type="text"
+                  <CompteAutocompleteInput
                     value={jrnContrepartie}
-                    onChange={(e) => setJrnContrepartie(e.target.value.replace(/[^0-9]/g, ''))}
-                    placeholder="Ex. 531100"
-                    className="w-full min-h-[42px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                    onChange={(nextVal) => setJrnContrepartie(nextVal)}
+                    options={activeComptes.map((c) => ({ numero: c.numero, intitule: c.intitule }))}
+                    placeholder="Ex. 521 ou 571"
+                    allowEmpty
+                    emptyLabel="-- Aucun compte de contrepartie --"
+                    ariaLabel="Compte de contrepartie du journal"
+                    inputClassName="min-h-[42px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-slate-100"
                   />
                 </div>
               </div>

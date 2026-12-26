@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { MONTANT_MIN_1_ERROR, validateMontantFCFA } from '../lib/fcfa';
+import { normalizeCompteNumero } from '../lib/syscohadaPlanComptable';
 import {
   assertSufficientTreasuryForBatchOutflow,
   assertSufficientTreasuryForCaisseDelete,
@@ -560,7 +561,12 @@ export async function listFacturesTiers(entrepriseId: string): Promise<FactureTi
     );
     const snap = await getDocs(q);
     return snap.docs
-      .map((d) => d.data() as FactureTiers)
+      .map((d) => {
+        const f = d.data() as FactureTiers;
+        return f.compteImputation
+          ? { ...f, compteImputation: normalizeCompteNumero(f.compteImputation) }
+          : f;
+      })
       .sort((a, b) => b.dateFacture.localeCompare(a.dateFacture));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
@@ -796,7 +802,12 @@ export async function listEcritures(entrepriseId: string): Promise<EcritureCompt
     );
     const snap = await getDocs(q);
     return snap.docs
-      .map((d) => d.data() as EcritureComptable)
+      .map((d) => {
+        const e = d.data() as EcritureComptable;
+        return e.compteContrepartie
+          ? { ...e, compteContrepartie: normalizeCompteNumero(e.compteContrepartie) }
+          : e;
+      })
       .sort((a, b) => b.dateOperation.localeCompare(a.dateOperation));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
@@ -1482,7 +1493,7 @@ export async function payerPaieDuMois(params: {
       tiersNom: 'Personnel salarié',
       factureId: '',
       paieMoisRef: mois,
-      compteContrepartie: '421000',
+      compteContrepartie: '422',
       ecritureComptaId: paiementNetId,
       creeParNom: actor.nom,
       modifieParNom: actor.nom,
@@ -1507,7 +1518,7 @@ export async function payerPaieDuMois(params: {
       tiersNom: 'CNSS & Administration fiscale',
       factureId: '',
       paieMoisRef: mois,
-      compteContrepartie: '431000',
+      compteContrepartie: '431',
       ecritureComptaId: paiementNetId,
       creeParNom: actor.nom,
       modifieParNom: actor.nom,
@@ -1583,7 +1594,7 @@ export async function comptabiliserPaieDuMois(params: {
   const totalNet = bulletins.reduce((s, b) => s + b.netAPayer, 0);
   const totalCharges = bulletins.reduce((s, b) => s + b.cnssSalarie + b.cnssEmployeur + b.irpp, 0);
 
-  // Contrôle bloquant avant décaissement de la paie (Virement -> compte 521100)
+  // Contrôle bloquant avant décaissement de la paie (Virement -> compte 521)
   assertSufficientTreasuryForBatchOutflow({
     ecrituresCaisse: ecrituresAll,
     ecrituresPartieDouble: context.ecritures,
@@ -1629,7 +1640,7 @@ export async function comptabiliserPaieDuMois(params: {
       tiersNom: 'Personnel salarié',
       factureId: '',
       paieMoisRef: mois,
-      compteContrepartie: '421000',
+      compteContrepartie: '422',
       ecritureComptaId: constatationId,
       creeParNom: actor.nom,
       modifieParNom: actor.nom,
@@ -1654,7 +1665,7 @@ export async function comptabiliserPaieDuMois(params: {
       tiersNom: 'CNSS & Administration fiscale',
       factureId: '',
       paieMoisRef: mois,
-      compteContrepartie: '431000',
+      compteContrepartie: '431',
       ecritureComptaId: constatationId,
       creeParNom: actor.nom,
       modifieParNom: actor.nom,

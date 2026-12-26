@@ -1,4 +1,4 @@
-import { resolveTresorerieMapping } from './syscohadaPlanComptable';
+import { normalizeCompteNumero, resolveTresorerieMapping } from './syscohadaPlanComptable';
 import {
   EcritureComptable,
   EcriturePartieDouble,
@@ -7,7 +7,7 @@ import {
   ModePaiement,
 } from '../types';
 
-export const TREASURY_ACCOUNT_PREFIXES = ['521', '531', '571', '585'] as const;
+export const TREASURY_ACCOUNT_PREFIXES = ['521', '531', '552', '571', '585'] as const;
 
 export function isTreasuryAccount(compteNumero: string): boolean {
   const num = (compteNumero || '').trim();
@@ -17,9 +17,10 @@ export function isTreasuryAccount(compteNumero: string): boolean {
 export function getTreasuryAccountLabel(compteNumero: string): string {
   const num = (compteNumero || '').trim();
   if (num.startsWith('571')) return 'Caisse (Espèces)';
-  if (num.startsWith('585')) return 'Mobile Money (585)';
-  if (num.startsWith('531')) return 'Mobile Money (531)';
-  if (num.startsWith('521')) return 'Banque (Virement / Chèque)';
+  if (num.startsWith('552')) return 'Monnaie électronique (552)';
+  if (num.startsWith('585')) return 'Virements de fonds (585)';
+  if (num.startsWith('531')) return 'Chèques postaux (531)';
+  if (num.startsWith('521')) return 'Banques locales (Virement / Chèque)';
   return `Trésorerie ${num}`;
 }
 
@@ -47,10 +48,11 @@ export function computeSoldesTresorerieFromCaisse(
     Chèque: 0,
   };
   const parCompte: Record<string, number> = {
-    '571100': 0,
-    '585000': 0,
-    '531100': 0,
-    '521100': 0,
+    '571': 0,
+    '552': 0,
+    '585': 0,
+    '531': 0,
+    '521': 0,
   };
 
   for (const e of ecritures) {
@@ -117,7 +119,7 @@ export function computeSoldesTresorerieFromPartieDouble(
     if (e.statut !== 'Validée') continue;
     if (excluded.has(e.id)) continue;
     for (const l of e.lignes || []) {
-      const num = (l.compteNumero || '').trim();
+      const num = normalizeCompteNumero(l.compteNumero || '');
       if (!isTreasuryAccount(num)) continue;
       const debit = Math.round(Number(l.debit) || 0);
       const credit = Math.round(Number(l.credit) || 0);
@@ -141,7 +143,7 @@ export function computeTreasuryDeltaByAccount(
 ): Map<string, number> {
   const deltas = new Map<string, number>();
   for (const l of lignes || []) {
-    const num = (l.compteNumero || '').trim();
+    const num = normalizeCompteNumero(l.compteNumero || '');
     if (!isTreasuryAccount(num)) continue;
     const debit = Math.round(Number(l.debit) || 0);
     const credit = Math.round(Number(l.credit) || 0);

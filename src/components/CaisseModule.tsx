@@ -32,6 +32,7 @@ import {
 } from '../lib/tresorerieGuard';
 import { isProductionEnvironment } from '../services/resetTestDataService';
 import { formatReadableError } from '../lib/firebase';
+import { CompteAutocompleteInput } from './CompteAutocompleteInput';
 import { MontantFcfaInput } from './MontantFcfaInput';
 import { ResetTestDataModal } from './ResetTestDataModal';
 import { listComptesComptables } from '../services/comptabiliteService';
@@ -87,7 +88,7 @@ export function CaisseModule() {
   const [eMontantStr, setEMontantStr] = useState('');
   const [eTiersId, setETiersId] = useState('');
   const [eCompteContrepartie, setECompteContrepartie] = useState(
-    CAISSE_CATEGORIE_COMPTES[CATEGORIES_ENTREES[0]]?.numero || '701100'
+    CAISSE_CATEGORIE_COMPTES[CATEGORIES_ENTREES[0]]?.numero || '701'
   );
   const [eTauxTva, setETauxTva] = useState<number>(0);
   const [saving, setSaving] = useState(false);
@@ -200,7 +201,7 @@ export function CaisseModule() {
     setELibelle('');
     setEMontantStr('');
     setETiersId('');
-    setECompteContrepartie(CAISSE_CATEGORIE_COMPTES[CATEGORIES_ENTREES[0]]?.numero || '701100');
+    setECompteContrepartie(CAISSE_CATEGORIE_COMPTES[CATEGORIES_ENTREES[0]]?.numero || '701');
     setETauxTva(0);
     setShowForm(true);
   };
@@ -217,7 +218,7 @@ export function CaisseModule() {
     setEMontantStr(e.montant > 0 ? String(Math.round(e.montant)) : '');
     setETiersId(e.tiersId || '');
     setECompteContrepartie(
-      e.compteContrepartie || CAISSE_CATEGORIE_COMPTES[e.categorie]?.numero || '658000'
+      e.compteContrepartie || CAISSE_CATEGORIE_COMPTES[e.categorie]?.numero || '605'
     );
     setETauxTva(0);
     setShowForm(true);
@@ -998,17 +999,14 @@ export function CaisseModule() {
                           <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
                             Compte de contrepartie SYSCOHADA
                           </label>
-                          <select
+                          <CompteAutocompleteInput
                             value={eCompteContrepartie}
-                            onChange={(e) => setECompteContrepartie(e.target.value)}
-                            className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                          >
-                            {accountOptions.map((c) => (
-                              <option key={c.numero} value={c.numero}>
-                                {c.numero} — {c.intitule}
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(nextVal) => setECompteContrepartie(nextVal)}
+                            options={accountOptions.map((c) => ({ numero: c.numero, intitule: c.intitule }))}
+                            placeholder="Code (ex. 701, 605) ou libellé..."
+                            ariaLabel="Compte de contrepartie SYSCOHADA"
+                            inputClassName="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100"
+                          />
                         </div>
                         {(eCompteContrepartie.startsWith('70') ||
                           eCompteContrepartie.startsWith('60') ||
@@ -1017,10 +1015,10 @@ export function CaisseModule() {
                           const parsed = validateMontantFCFA(eMontantStr);
                           const breakdown = parsed.valid && eTauxTva > 0 ? resolveTvaFromTTC(parsed.value, eTauxTva) : null;
                           const compteTva = eCompteContrepartie.startsWith('70')
-                            ? eCompteContrepartie.startsWith('706') || eCompteContrepartie.startsWith('758')
-                              ? '443200'
-                              : '443100'
-                            : '445200';
+                            ? eCompteContrepartie.startsWith('706')
+                              ? '4432'
+                              : '4431'
+                            : '4452';
                           return (
                             <div className="space-y-1.5 pt-1 border-t border-slate-200 dark:border-slate-800">
                               <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
@@ -1047,7 +1045,7 @@ export function CaisseModule() {
                       <p className="text-[11px] text-slate-500">
                         Contrepartie tiers automatique (aucun double chiffre d’affaires) :{' '}
                         <span className="font-mono font-semibold">
-                          {eType === 'Entrée' ? sel.compteClient || '411000' : sel.compteFournisseur || '401000'}
+                          {eType === 'Entrée' ? sel.compteClient || '411' : sel.compteFournisseur || '401'}
                         </span>
                       </p>
                     )}

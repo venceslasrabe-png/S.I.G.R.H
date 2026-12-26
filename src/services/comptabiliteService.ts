@@ -12,11 +12,14 @@ import {
   WriteBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { SYSCOHADA_CATALOG_MAP } from '../lib/syscohadaCatalog';
 import {
   assertBalancedDoubleEntry,
   buildExtourneLignes,
   DEFAULT_JOURNAUX_SYSCOHADA,
   inferClasseFromNumero,
+  isFrenchPcgAccountCode,
+  normalizeCompteNumero,
   SYSCOHADA_DEFAULT_COMPTES,
   validateCompteNumero,
 } from '../lib/syscohadaPlanComptable';
@@ -329,7 +332,10 @@ export async function listComptesComptables(entrepriseId: string): Promise<Compt
     );
     const snap = await getDocs(q);
     return snap.docs
-      .map((d) => d.data() as CompteComptable)
+      .map((d) => {
+        const c = d.data() as CompteComptable;
+        return { ...c, numero: normalizeCompteNumero(c.numero) };
+      })
       .sort((a, b) => a.numero.localeCompare(b.numero, 'fr'));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
@@ -509,7 +515,15 @@ export async function listJournaux(entrepriseId: string): Promise<JournalComptab
     );
     const snap = await getDocs(q);
     return snap.docs
-      .map((d) => d.data() as JournalComptable)
+      .map((d) => {
+        const j = d.data() as JournalComptable;
+        return {
+          ...j,
+          compteContrepartie: j.compteContrepartie
+            ? normalizeCompteNumero(j.compteContrepartie)
+            : '',
+        };
+      })
       .sort((a, b) => a.code.localeCompare(b.code, 'fr'));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
@@ -643,7 +657,16 @@ export async function listEcrituresPartieDouble(
         );
     const snap = await getDocs(q);
     return snap.docs
-      .map((d) => d.data() as EcriturePartieDouble)
+      .map((d) => {
+        const e = d.data() as EcriturePartieDouble;
+        return {
+          ...e,
+          lignes: (e.lignes || []).map((l) => ({
+            ...l,
+            compteNumero: normalizeCompteNumero(l.compteNumero),
+          })),
+        };
+      })
       .sort(
         (a, b) =>
           b.dateEcriture.localeCompare(a.dateEcriture) ||
@@ -728,7 +751,7 @@ export async function saveEcriturePartieDouble(params: {
   if (params.activeComptes && params.activeComptes.length > 0) {
     const activeNums = new Set(params.activeComptes.map((c) => c.numero));
     for (const l of lignes) {
-      if (!activeNums.has(l.compteNumero)) {
+      if (!activeNums.has(l.compteNumero) && !SYSCOHADA_CATALOG_MAP.has(l.compteNumero)) {
         throw new Error(
           `Le compte ${l.compteNumero} n’existe pas ou est inactif dans le Plan comptable SYSCOHADA.`
         );
@@ -1123,11 +1146,12 @@ export async function initOrMigrateComptabiliteSYSCOHADA(params: {
     throw new Error('Action réservée à l’Administrateur ou au Chef Comptable.');
   }
 
-  const [exercices, comptes, journaux, tiersList] = await Promise.all([
+  const [exercices, comptes, journaux, tiersList, ecritures] = await Promise.all([
     listExercices(entrepriseId),
     listComptesComptables(entrepriseId),
     listJournaux(entrepriseId),
     listTiers(entrepriseId),
+    listEcrituresPartieDouble(entrepriseId),
   ]);
 
   const ops: Array<(batch: WriteBatch) => void> = [];
@@ -1160,7 +1184,34 @@ export async function initOrMigrateComptabiliteSYSCOHADA(params: {
     });
   }
 
-  const existingNums = new Set(comptes.map((c) => c.numero));
+  const usedNums = new Set<string>();
+  ecritures.forEach((e) =>
+    (e.lignes || []).forEach((l) => usedNums.add(normalizeCompteNumero(l.compteNumero)))
+  );
+
+  // Nettoyage des comptes PCG français non utilisés dans les écritures historiques
+  for (const c of comptes) {
+    if (isFrenchPcgAccountCode(c.numero) && !usedNums.has(c.numero)) {
+      if (!c.estSysteme) {
+        ops.push((batch) => {
+          batch.delete(doc(db, 'entreprises', entrepriseId, 'comptes_comptables', c.id));
+        });
+      } else if (c.statut !== 'Inactif') {
+        ops.push((batch) => {
+          batch.update(doc(db, 'entreprises', entrepriseId, 'comptes_comptables', c.id), {
+            statut: 'Inactif',
+            modifieParUid: actor.uid,
+            modifieParNom: actor.nom,
+            updatedAt: now,
+          });
+        });
+      }
+    }
+  }
+
+  const existingNums = new Set(
+    comptes.filter((c) => !isFrenchPcgAccountCode(c.numero) || usedNums.has(c.numero)).map((c) => c.numero)
+  );
   let comptesAjoutes = 0;
 
   for (const seed of SYSCOHADA_DEFAULT_COMPTES) {
@@ -1382,9 +1433,9 @@ export async function seedDemoComptabilitePhase1(params: {
       statut: 'Validée',
       estExtourne: false,
       lignes: [
-        { ordre: 1, compteNumero: '521100', compteIntitule: 'Banque locale principale (FCFA)', tiersId: '', tiersNom: '', libelle: 'Solde banque d’ouverture', debit: 5000000, credit: 0 },
-        { ordre: 2, compteNumero: '571100', compteIntitule: 'Caisse siège en FCFA', tiersId: '', tiersNom: '', libelle: 'Encaisse siège d’ouverture', debit: 500000, credit: 0 },
-        { ordre: 3, compteNumero: '101300', compteIntitule: 'Capital social appelé, versé, non amorti', tiersId: '', tiersNom: '', libelle: 'Capital social libéré', debit: 0, credit: 5500000 },
+        { ordre: 1, compteNumero: '521', compteIntitule: 'Banques locales', tiersId: '', tiersNom: '', libelle: 'Solde banque d’ouverture', debit: 5000000, credit: 0 },
+        { ordre: 2, compteNumero: '571', compteIntitule: 'Caisse', tiersId: '', tiersNom: '', libelle: 'Encaisse siège d’ouverture', debit: 500000, credit: 0 },
+        { ordre: 3, compteNumero: '101', compteIntitule: 'Capital social', tiersId: '', tiersNom: '', libelle: 'Capital social libéré', debit: 0, credit: 5500000 },
       ],
     },
     {
@@ -1398,9 +1449,9 @@ export async function seedDemoComptabilitePhase1(params: {
       statut: 'Validée',
       estExtourne: false,
       lignes: [
-        { ordre: 1, compteNumero: '411000', compteIntitule: 'Clients (collectif)', tiersId: '', tiersNom: 'Brazza Services SARL', libelle: 'Créance TTC Brazza Services', debit: 1180000, credit: 0 },
-        { ordre: 2, compteNumero: '706100', compteIntitule: 'Services vendus / Prestations de services', tiersId: '', tiersNom: '', libelle: 'Prestation conseil HT', debit: 0, credit: 1000000 },
-        { ordre: 3, compteNumero: '443200', compteIntitule: 'État, TVA facturée sur prestations de services', tiersId: '', tiersNom: '', libelle: 'TVA collectée 18 %', debit: 0, credit: 180000 },
+        { ordre: 1, compteNumero: '411', compteIntitule: 'Clients', tiersId: '', tiersNom: 'Brazza Services SARL', libelle: 'Créance TTC Brazza Services', debit: 1180000, credit: 0 },
+        { ordre: 2, compteNumero: '706', compteIntitule: 'Services vendus', tiersId: '', tiersNom: '', libelle: 'Prestation conseil HT', debit: 0, credit: 1000000 },
+        { ordre: 3, compteNumero: '4432', compteIntitule: 'TVA facturée sur prestations de services', tiersId: '', tiersNom: '', libelle: 'TVA collectée 18 %', debit: 0, credit: 180000 },
       ],
     },
     {
@@ -1414,8 +1465,8 @@ export async function seedDemoComptabilitePhase1(params: {
       statut: 'Validée',
       estExtourne: false,
       lignes: [
-        { ordre: 1, compteNumero: '521100', compteIntitule: 'Banque locale principale (FCFA)', tiersId: '', tiersNom: '', libelle: 'Virement reçu Brazza Services', debit: 1180000, credit: 0 },
-        { ordre: 2, compteNumero: '411000', compteIntitule: 'Clients (collectif)', tiersId: '', tiersNom: 'Brazza Services SARL', libelle: 'Règlement FA-001', debit: 0, credit: 1180000 },
+        { ordre: 1, compteNumero: '521', compteIntitule: 'Banques locales', tiersId: '', tiersNom: '', libelle: 'Virement reçu Brazza Services', debit: 1180000, credit: 0 },
+        { ordre: 2, compteNumero: '411', compteIntitule: 'Clients', tiersId: '', tiersNom: 'Brazza Services SARL', libelle: 'Règlement FA-001', debit: 0, credit: 1180000 },
       ],
     },
   ];
@@ -1439,9 +1490,9 @@ export async function seedDemoComptabilitePhase1(params: {
     extourneeParId: achatExtId,
     extourneeParPiece: achatExtPiece,
     lignes: [
-      { ordre: 1, compteNumero: '601100', compteIntitule: 'Achats de marchandises', tiersId: '', tiersNom: '', libelle: 'Imputation erronée en 601100', debit: 250000, credit: 0 },
-      { ordre: 2, compteNumero: '445200', compteIntitule: 'État, TVA récupérable sur achats', tiersId: '', tiersNom: '', libelle: 'TVA déductible 18 %', debit: 45000, credit: 0 },
-      { ordre: 3, compteNumero: '401000', compteIntitule: 'Fournisseurs d’exploitation (collectif)', tiersId: '', tiersNom: 'Congo Bureautique', libelle: 'Dette fournisseur TTC', debit: 0, credit: 295000 },
+      { ordre: 1, compteNumero: '601', compteIntitule: 'Achats de marchandises', tiersId: '', tiersNom: '', libelle: 'Imputation erronée en 601', debit: 250000, credit: 0 },
+      { ordre: 2, compteNumero: '4452', compteIntitule: 'TVA récupérable sur achats', tiersId: '', tiersNom: '', libelle: 'TVA déductible 18 %', debit: 45000, credit: 0 },
+      { ordre: 3, compteNumero: '401', compteIntitule: 'Fournisseurs, dettes en compte', tiersId: '', tiersNom: 'Congo Bureautique', libelle: 'Dette fournisseur TTC', debit: 0, credit: 295000 },
     ],
   });
 
@@ -1451,17 +1502,17 @@ export async function seedDemoComptabilitePhase1(params: {
     journal: jACH,
     numeroPiece: achatExtPiece,
     dateEcriture: d5,
-    libelle: `Extourne ${achatOrigPiece} — Reclassement vers 605500 Fournitures de bureau`,
+    libelle: `Extourne ${achatOrigPiece} — Reclassement vers 605 Autres achats`,
     referenceExterne: achatOrigPiece,
     statut: 'Validée',
     estExtourne: true,
     ecritureOrigineId: achatOrigId,
     ecritureOriginePiece: achatOrigPiece,
-    motifExtourne: 'Reclassement vers 605500 Fournitures de bureau',
+    motifExtourne: 'Reclassement vers 605 Autres achats',
     lignes: [
-      { ordre: 1, compteNumero: '601100', compteIntitule: 'Achats de marchandises', tiersId: '', tiersNom: '', libelle: `Extourne ${achatOrigPiece} — Imputation erronée en 601100`, debit: 0, credit: 250000 },
-      { ordre: 2, compteNumero: '445200', compteIntitule: 'État, TVA récupérable sur achats', tiersId: '', tiersNom: '', libelle: `Extourne ${achatOrigPiece} — TVA déductible 18 %`, debit: 0, credit: 45000 },
-      { ordre: 3, compteNumero: '401000', compteIntitule: 'Fournisseurs d’exploitation (collectif)', tiersId: '', tiersNom: 'Congo Bureautique', libelle: `Extourne ${achatOrigPiece} — Dette fournisseur TTC`, debit: 295000, credit: 0 },
+      { ordre: 1, compteNumero: '601', compteIntitule: 'Achats de marchandises', tiersId: '', tiersNom: '', libelle: `Extourne ${achatOrigPiece} — Imputation erronée en 601`, debit: 0, credit: 250000 },
+      { ordre: 2, compteNumero: '4452', compteIntitule: 'TVA récupérable sur achats', tiersId: '', tiersNom: '', libelle: `Extourne ${achatOrigPiece} — TVA déductible 18 %`, debit: 0, credit: 45000 },
+      { ordre: 3, compteNumero: '401', compteIntitule: 'Fournisseurs, dettes en compte', tiersId: '', tiersNom: 'Congo Bureautique', libelle: `Extourne ${achatOrigPiece} — Dette fournisseur TTC`, debit: 295000, credit: 0 },
     ],
   });
 
@@ -1476,8 +1527,8 @@ export async function seedDemoComptabilitePhase1(params: {
     statut: 'Brouillon',
     estExtourne: false,
     lignes: [
-      { ordre: 1, compteNumero: '622200', compteIntitule: 'Locations et charges locatives de bureaux', tiersId: '', tiersNom: '', libelle: 'Loyer bureaux mars', debit: 350000, credit: 0 },
-      { ordre: 2, compteNumero: '401000', compteIntitule: 'Fournisseurs d’exploitation (collectif)', tiersId: '', tiersNom: 'SCI Centre-Ville', libelle: 'Loyer à payer bailleur', debit: 0, credit: 350000 },
+      { ordre: 1, compteNumero: '622', compteIntitule: 'Locations et charges locatives', tiersId: '', tiersNom: '', libelle: 'Loyer bureaux mars', debit: 350000, credit: 0 },
+      { ordre: 2, compteNumero: '401', compteIntitule: 'Fournisseurs, dettes en compte', tiersId: '', tiersNom: 'SCI Centre-Ville', libelle: 'Loyer à payer bailleur', debit: 0, credit: 350000 },
     ],
   });
 

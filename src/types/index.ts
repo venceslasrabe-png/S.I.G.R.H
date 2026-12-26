@@ -822,7 +822,7 @@ export interface FactureTiers {
   tauxTva?: number; // 0 ou 18 (Congo-Brazzaville)
   montantHT?: number; // FCFA sans décimales
   montantTVA?: number; // FCFA sans décimales
-  compteImputation?: string; // ex. 706100, 601100
+  compteImputation?: string; // ex. 706, 601
   ecritureComptaId?: string; // Réf. pièce partie double générée
   documentCommercialId?: string; // Réf. DocumentCommercial (Module 3)
   factureOrigineId?: string; // Pour un Avoir : facture rattachée
@@ -850,7 +850,7 @@ export interface EcritureComptable {
   tiersNom?: string;
   factureId?: string;
   paieMoisRef?: string;
-  compteContrepartie?: string; // Compte SYSCOHADA hors tiers (ex. 622200, 706100)
+  compteContrepartie?: string; // Compte SYSCOHADA hors tiers (ex. 622, 706)
   ecritureComptaId?: string; // Réf. pièce partie double générée
   creeParNom: string;
   modifieParNom?: string;

@@ -1071,7 +1071,7 @@ export function generateDocumentCommercialPdf(
         .filter((l) => l.montantTVA > 0)
         .map((l) =>
           docData.flux === 'Vente'
-            ? l.compteImputation.startsWith('706') || l.compteImputation.startsWith('758')
+            ? l.compteImputation.startsWith('706')
               ? '4432'
               : '4431'
             : '4452'
@@ -1237,8 +1237,8 @@ export function generateDeclarationTvaPdf(
     head: [['Rubrique fiscale (Zone FCFA / SYSCOHADA)', 'Base HT (FCFA)', 'Montant TVA / Taxe (FCFA)']],
     body: [
       ['Chiffre d’affaires taxable à 18 % (net d’avoirs)', formatFCFA(summary.caTaxable18HT), formatFCFA(summary.tvaCollectee)],
-      ['  Dont TVA collectée sur biens (443100)', '—', formatFCFA(summary.tvaCollectee4431)],
-      ['  Dont TVA collectée sur services (443200)', '—', formatFCFA(summary.tvaCollectee4432)],
+      ['  Dont TVA collectée sur biens (4431)', '—', formatFCFA(summary.tvaCollectee4431)],
+      ['  Dont TVA collectée sur services (4432)', '—', formatFCFA(summary.tvaCollectee4432)],
       ['Chiffre d’affaires exonéré', formatFCFA(summary.caExonereHT), formatFCFA(0)],
       ['Chiffre d’affaires taux zéro (0 %)', formatFCFA(summary.caTauxZeroHT), formatFCFA(0)],
       ['TOTAL TVA COLLECTÉE (4431 / 4432)', '—', formatFCFA(summary.tvaCollectee)],
@@ -1247,8 +1247,8 @@ export function generateDeclarationTvaPdf(
       ['TOTAL TVA DÉDUCTIBLE (4452 / 4454)', '—', formatFCFA(summary.tvaDeductible)],
       ['TVA NETTE À PAYER (4441)', '—', formatFCFA(summary.tvaNetteAPayer)],
       ['CRÉDIT DE TVA À REPORTER (4441)', '—', formatFCFA(summary.creditTvaAReporter)],
-      ['Retenues à la source subies (Ventes — 4478)', '—', formatFCFA(summary.retenuesSubiesVentes)],
-      ['Retenues à la source effectuées (Achats — 4478)', '—', formatFCFA(summary.retenuesEffectueesAchats)],
+      ['Retenues à la source subies (Ventes — 447)', '—', formatFCFA(summary.retenuesSubiesVentes)],
+      ['Retenues à la source effectuées (Achats — 447)', '—', formatFCFA(summary.retenuesEffectueesAchats)],
     ],
     theme: 'grid',
     headStyles: { fillColor: [230, 89, 11], fontSize: 8.5 },
@@ -1265,7 +1265,7 @@ export function generateDeclarationTvaPdf(
     afterY
   );
   doc.text(
-    'Mention : Hypothèses TVA (18 %, comptes 4431/4432/4452/4441) et retenues à la source (4478) à faire valider par votre expert-comptable avant dépôt fiscal.',
+    'Mention : Hypothèses TVA (18 %, comptes 4431/4432/4452/4441) et retenues à la source (447) à faire valider par votre expert-comptable avant dépôt fiscal.',
     14,
     afterY + 6,
     { maxWidth: 182 }

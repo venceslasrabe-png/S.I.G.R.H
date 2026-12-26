@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { roundFCFA, validateMontantFCFA } from '../lib/fcfa';
+import { normalizeCompteNumero } from '../lib/syscohadaPlanComptable';
 import {
   ArticleStock,
   ArticleStockValorisation,
@@ -57,11 +58,10 @@ export const UNITES_STOCK = [
 ] as const;
 
 export const COMPTES_STOCK_SYSCOHADA = [
-  { numero: '311000', intitule: '311000 — Marchandises' },
-  { numero: '321000', intitule: '321000 — Matières premières' },
-  { numero: '331000', intitule: '331000 — Autres approvisionnements' },
-  { numero: '335000', intitule: '335000 — Emballages' },
-  { numero: '361000', intitule: '361000 — Produits finis' },
+  { numero: '311', intitule: '311 — Marchandises' },
+  { numero: '321', intitule: '321 — Matières premières' },
+  { numero: '331', intitule: '331 — Matières consommables' },
+  { numero: '361', intitule: '361 — Produits finis' },
 ] as const;
 
 export const TYPE_MOUVEMENT_LABEL: Record<TypeMouvementStock, string> = {
@@ -415,7 +415,7 @@ export async function listArticlesStock(
           stockActuel: Number(raw.stockActuel) || 0,
           seuilAlerte: Number(raw.seuilAlerte) || 0,
           prixVenteHT: roundFCFA(Number(raw.prixVenteHT) || 0),
-          compteStock: String(raw.compteStock || '311000'),
+          compteStock: normalizeCompteNumero(String(raw.compteStock || '311')),
           actif: Boolean(raw.actif),
           creeParUid: String(raw.creeParUid || ''),
           creeParNom: String(raw.creeParNom || ''),
@@ -711,7 +711,7 @@ export async function saveArticleStock(params: {
   const designation = input.designation.trim();
   const categorie = (input.categorie || 'Marchandises').trim();
   const unite = (input.unite || 'unité').trim();
-  const compteStock = (input.compteStock || '311000').trim();
+  const compteStock = (input.compteStock || '311').trim();
 
   if (reference.length < 1 || reference.length > 40) {
     throw new Error('La référence article est obligatoire (maximum 40 caractères).');
@@ -1542,7 +1542,7 @@ export async function validerMouvementStock(params: {
         tiersId: mouvement.tiersId || '',
         tiersNom: mouvement.tiersNom || '',
         factureId: '',
-        compteContrepartie: isVente ? '701000' : '601000',
+        compteContrepartie: isVente ? '701' : '601',
         ecritureComptaId: '',
         paieMoisRef: '',
         creeParNom: actor.nom.slice(0, 120),

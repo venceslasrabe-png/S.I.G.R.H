@@ -18,6 +18,7 @@ import {
   COMPTES_IMPUTATION_ACHAT,
   COMPTES_IMPUTATION_VENTE,
   computeLigneMontantsFCFA,
+  normalizeCompteNumero,
   validateCompteNumero,
 } from '../lib/syscohadaPlanComptable';
 import { computeDueDateISO, normalizeTiersEntity } from '../lib/syscohadaUtils';
@@ -80,16 +81,16 @@ export function isAccountingCommercialType(type: TypeDocumentCommercial): boolea
 
 /**
  * Résout le compte de TVA collectée SYSCOHADA selon le compte de produit :
- * - Prestations de services (706xxx) et produits divers (758xxx) -> 443200
- * - Ventes de marchandises / biens (701xxx, 707xxx, autres) -> 443100
+ * - Prestations de services (706) -> 4432
+ * - Ventes de marchandises / produits finis / accessoires (701, 702, 707, autres) -> 4431
  */
-export function resolveVenteTvaCompte(compteImputation: string): '443100' | '443200' {
+export function resolveVenteTvaCompte(compteImputation: string): '4431' | '4432' {
   const match = COMPTES_IMPUTATION_VENTE.find((c) => c.numero === compteImputation);
-  if (match && match.tvaCompte === '443200') return '443200';
-  if (compteImputation.startsWith('706') || compteImputation.startsWith('758')) {
-    return '443200';
+  if (match && match.tvaCompte === '4432') return '4432';
+  if (compteImputation.startsWith('706')) {
+    return '4432';
   }
-  return '443100';
+  return '4431';
 }
 
 export function nextNumeroCommercialPreview(
@@ -237,7 +238,18 @@ export async function listDocumentsCommerciaux(entrepriseId: string): Promise<Do
     );
     const snap = await getDocs(q);
     return snap.docs
-      .map((d) => d.data() as DocumentCommercial)
+      .map((d) => {
+        const docItem = d.data() as DocumentCommercial;
+        return {
+          ...docItem,
+          lignes: (docItem.lignes || []).map((l) => ({
+            ...l,
+            compteImputation: l.compteImputation
+              ? normalizeCompteNumero(l.compteImputation)
+              : l.compteImputation,
+          })),
+        };
+      })
       .sort((a, b) => b.dateEmission.localeCompare(a.dateEmission) || b.numero.localeCompare(a.numero));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
@@ -333,24 +345,24 @@ export function buildCommercialDoubleEntryLines(params: {
   const lignes: LigneEcriturePartieDouble[] = [];
 
   if (isVente) {
-    const compteClient = tiers.compteClient && comptesMap.has(tiers.compteClient) ? tiers.compteClient : '411000';
+    const compteClient = tiers.compteClient && comptesMap.has(tiers.compteClient) ? tiers.compteClient : '411';
     const intituleClient = labelOf(compteClient, `Client — ${tiers.nom}`);
 
-    // Ventilation précise TVA collectée : 443100 (biens / 701, 707) vs 443200 (services / 706, 758)
-    const tvaByCompte = new Map<'443100' | '443200', number>();
+    // Ventilation précise TVA collectée : 4431 (biens / 701, 702, 707) vs 4432 (services / 706)
+    const tvaByCompte = new Map<'4431' | '4432', number>();
     for (const l of totaux.lignes) {
       if (l.montantTVA > 0) {
         const cTva = resolveVenteTvaCompte(l.compteImputation);
         tvaByCompte.set(cTva, (tvaByCompte.get(cTva) || 0) + l.montantTVA);
       }
     }
-    const tvaFallbackLabel = (cTva: '443100' | '443200') =>
-      cTva === '443200'
+    const tvaFallbackLabel = (cTva: '4431' | '4432') =>
+      cTva === '4432'
         ? 'État, TVA facturée sur prestations de services (18 %)'
         : 'État, TVA facturée sur ventes de marchandises (18 %)';
 
     if (!isAvoir) {
-      // Facture Vente : 411 D (+ 4478 D si retenue) / 70x C / 4431 ou 4432 C
+      // Facture Vente : 411 D (+ 447 D si retenue) / 70x C / 4431 ou 4432 C
       if (totaux.netAPayer > 0) {
         lignes.push({
           ordre: lignes.length + 1,
@@ -366,8 +378,8 @@ export function buildCommercialDoubleEntryLines(params: {
       if (totaux.retenueSourceMontant > 0) {
         lignes.push({
           ordre: lignes.length + 1,
-          compteNumero: '447800',
-          compteIntitule: labelOf('447800', 'État, retenues à la source sur prestations et fournisseurs'),
+          compteNumero: '447',
+          compteIntitule: labelOf('447', 'État, impôts retenus à la source'),
           tiersId: tiers.id,
           tiersNom: tiers.nom,
           libelle: `Retenue à la source subie ${totaux.retenueSourcePct} % — ${numero}`,
@@ -402,7 +414,7 @@ export function buildCommercialDoubleEntryLines(params: {
         });
       });
     } else {
-      // Avoir Vente : 70x D / 4431 ou 4432 D / 411 C (+ 4478 C si retenue)
+      // Avoir Vente : 70x D / 4431 ou 4432 D / 411 C (+ 447 C si retenue)
       htByCompte.forEach((ht, num) => {
         if (ht <= 0) return;
         lignes.push({
@@ -444,8 +456,8 @@ export function buildCommercialDoubleEntryLines(params: {
       if (totaux.retenueSourceMontant > 0) {
         lignes.push({
           ordre: lignes.length + 1,
-          compteNumero: '447800',
-          compteIntitule: labelOf('447800', 'État, retenues à la source sur prestations et fournisseurs'),
+          compteNumero: '447',
+          compteIntitule: labelOf('447', 'État, impôts retenus à la source'),
           tiersId: tiers.id,
           tiersNom: tiers.nom,
           libelle: `Annulation retenue à la source — ${numero}`,
@@ -464,12 +476,12 @@ export function buildCommercialDoubleEntryLines(params: {
 
   // Achats (FACTURE_ACHAT / AVOIR_ACHAT)
   const compteFourn =
-    tiers.compteFournisseur && comptesMap.has(tiers.compteFournisseur) ? tiers.compteFournisseur : '401000';
+    tiers.compteFournisseur && comptesMap.has(tiers.compteFournisseur) ? tiers.compteFournisseur : '401';
   const intituleFourn = labelOf(compteFourn, `Fournisseur — ${tiers.nom}`);
-  const tvaDedCompte = '445200';
+  const tvaDedCompte = '4452';
 
   if (!isAvoir) {
-    // Facture Achat : 60x-62x D / 4452 D / 401 C (+ 4478 C si retenue)
+    // Facture Achat : 60x-62x D / 4452 D / 401 C (+ 447 C si retenue)
     htByCompte.forEach((ht, num) => {
       if (ht <= 0) return;
       lignes.push({
@@ -510,8 +522,8 @@ export function buildCommercialDoubleEntryLines(params: {
     if (totaux.retenueSourceMontant > 0) {
       lignes.push({
         ordre: lignes.length + 1,
-        compteNumero: '447800',
-        compteIntitule: labelOf('447800', 'État, retenues à la source sur prestations et fournisseurs'),
+        compteNumero: '447',
+        compteIntitule: labelOf('447', 'État, impôts retenus à la source'),
         tiersId: tiers.id,
         tiersNom: tiers.nom,
         libelle: `Retenue à la source fournisseur ${totaux.retenueSourcePct} % — ${numero}`,
@@ -520,7 +532,7 @@ export function buildCommercialDoubleEntryLines(params: {
       });
     }
   } else {
-    // Avoir Achat : 401 D (+ 4478 D) / 60x-62x C / 4452 C
+    // Avoir Achat : 401 D (+ 447 D) / 60x-62x C / 4452 C
     if (totaux.netAPayer > 0) {
       lignes.push({
         ordre: lignes.length + 1,
@@ -536,8 +548,8 @@ export function buildCommercialDoubleEntryLines(params: {
     if (totaux.retenueSourceMontant > 0) {
       lignes.push({
         ordre: lignes.length + 1,
-        compteNumero: '447800',
-        compteIntitule: labelOf('447800', 'État, retenues à la source sur prestations et fournisseurs'),
+        compteNumero: '447',
+        compteIntitule: labelOf('447', 'État, impôts retenus à la source'),
         tiersId: tiers.id,
         tiersNom: tiers.nom,
         libelle: `Annulation retenue à la source — ${numero}`,
@@ -1092,13 +1104,13 @@ export function computeDeclarationTvaMensuelle(params: {
       tvaCollectee += sign * d.totalTVA18;
       retenuesSubiesVentes += sign * (d.retenueSourceMontant || 0);
 
-      // Ventiler la TVA collectée entre 443100 (biens) et 443200 (services)
+      // Ventiler la TVA collectée entre 4431 (biens) et 4432 (services)
       if (Array.isArray(d.lignes) && d.lignes.length > 0) {
         let docSplitSum = 0;
         for (const l of d.lignes) {
           if (!l.montantTVA) continue;
           docSplitSum += l.montantTVA;
-          if (resolveVenteTvaCompte(l.compteImputation) === '443200') {
+          if (resolveVenteTvaCompte(l.compteImputation) === '4432') {
             tvaCollectee4432 += sign * l.montantTVA;
           } else {
             tvaCollectee4431 += sign * l.montantTVA;
@@ -1193,8 +1205,8 @@ export function buildLiquidationTvaLines(
   if (raw4431 !== 0) {
     lignes.push({
       ordre: lignes.length + 1,
-      compteNumero: '443100',
-      compteIntitule: labelOf('443100', 'État, TVA facturée sur ventes de biens (18 %)'),
+      compteNumero: '4431',
+      compteIntitule: labelOf('4431', 'État, TVA facturée sur ventes de biens (18 %)'),
       tiersId: '',
       tiersNom: 'Administration fiscale',
       libelle: `Solde TVA collectée biens (4431) — ${summary.moisLabel}`,
@@ -1205,8 +1217,8 @@ export function buildLiquidationTvaLines(
   if (raw4432 !== 0) {
     lignes.push({
       ordre: lignes.length + 1,
-      compteNumero: '443200',
-      compteIntitule: labelOf('443200', 'État, TVA facturée sur prestations de services (18 %)'),
+      compteNumero: '4432',
+      compteIntitule: labelOf('4432', 'État, TVA facturée sur prestations de services (18 %)'),
       tiersId: '',
       tiersNom: 'Administration fiscale',
       libelle: `Solde TVA collectée services (4432) — ${summary.moisLabel}`,
@@ -1217,8 +1229,8 @@ export function buildLiquidationTvaLines(
   if (summary.tvaDeductible !== 0) {
     lignes.push({
       ordre: lignes.length + 1,
-      compteNumero: '445200',
-      compteIntitule: labelOf('445200', 'État, TVA récupérable sur achats'),
+      compteNumero: '4452',
+      compteIntitule: labelOf('4452', 'État, TVA récupérable sur achats'),
       tiersId: '',
       tiersNom: 'Administration fiscale',
       libelle: `Solde TVA déductible (4452) — ${summary.moisLabel}`,
@@ -1231,8 +1243,8 @@ export function buildLiquidationTvaLines(
   if (solde > 0) {
     lignes.push({
       ordre: lignes.length + 1,
-      compteNumero: '444100',
-      compteIntitule: labelOf('444100', 'État, TVA due ou crédit de TVA'),
+      compteNumero: '4441',
+      compteIntitule: labelOf('4441', 'État, TVA due ou crédit de TVA'),
       tiersId: '',
       tiersNom: 'Administration fiscale',
       libelle: `TVA nette à payer — ${summary.moisLabel}`,
@@ -1242,8 +1254,8 @@ export function buildLiquidationTvaLines(
   } else if (solde < 0) {
     lignes.push({
       ordre: lignes.length + 1,
-      compteNumero: '444100',
-      compteIntitule: labelOf('444100', 'État, TVA due ou crédit de TVA'),
+      compteNumero: '4441',
+      compteIntitule: labelOf('4441', 'État, TVA due ou crédit de TVA'),
       tiersId: '',
       tiersNom: 'Administration fiscale',
       libelle: `Crédit de TVA à reporter — ${summary.moisLabel}`,
@@ -1413,7 +1425,7 @@ export async function migrerFacturesTiersVersModule3(params: {
           regimeTva,
           tauxTva,
           compteImputation:
-            fac.compteImputation || (fac.sens === 'Client' ? '706100' : '601100'),
+            fac.compteImputation || (fac.sens === 'Client' ? '706' : '601'),
           montantHT: totalHT,
           montantTVA: totalTVA18,
           montantTTC: totalTTC,
@@ -1534,7 +1546,7 @@ export async function seedDemoVentesAchatsTVA(params: {
         prixUnitaireHT: 450000,
         remisePct: 0,
         regimeTva: 'TVA_18',
-        compteImputation: '706100',
+        compteImputation: '706',
       },
       {
         designation: 'Formation utilisateurs (exonérée selon convention)',
@@ -1543,7 +1555,7 @@ export async function seedDemoVentesAchatsTVA(params: {
         prixUnitaireHT: 75000,
         remisePct: 0,
         regimeTva: 'EXONERE',
-        compteImputation: '706100',
+        compteImputation: '706',
       },
     ],
     retenueSourcePct: 0,
@@ -1569,7 +1581,7 @@ export async function seedDemoVentesAchatsTVA(params: {
         prixUnitaireHT: 350000,
         remisePct: 0,
         regimeTva: 'TVA_18',
-        compteImputation: '706100',
+        compteImputation: '706',
       },
     ],
     retenueSourcePct: 0,
@@ -1595,7 +1607,7 @@ export async function seedDemoVentesAchatsTVA(params: {
         prixUnitaireHT: 50000,
         remisePct: 0,
         regimeTva: 'TVA_18',
-        compteImputation: '706100',
+        compteImputation: '706',
       },
     ],
     retenueSourcePct: 0,
@@ -1621,7 +1633,7 @@ export async function seedDemoVentesAchatsTVA(params: {
         prixUnitaireHT: 42000,
         remisePct: 0,
         regimeTva: 'TVA_18',
-        compteImputation: '605500',
+        compteImputation: '605',
       },
     ],
     retenueSourcePct: 0,
@@ -1647,7 +1659,7 @@ export async function seedDemoVentesAchatsTVA(params: {
         prixUnitaireHT: 300000,
         remisePct: 0,
         regimeTva: 'TVA_18',
-        compteImputation: '624200',
+        compteImputation: '624',
       },
     ],
     retenueSourcePct: 5,

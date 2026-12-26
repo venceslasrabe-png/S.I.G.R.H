@@ -30,6 +30,7 @@ import {
   getRegimeTvaLabel,
 } from '../lib/syscohadaPlanComptable';
 import { computeDueDateISO, computeTiersFinancialSummary } from '../lib/syscohadaUtils';
+import { CompteAutocompleteInput } from './CompteAutocompleteInput';
 import { MontantFcfaInput } from './MontantFcfaInput';
 import { listEcrituresPartieDouble } from '../services/comptabiliteService';
 import {
@@ -354,7 +355,7 @@ export function VentesAchatsTvaModule() {
         rows.push({
           tiers: t,
           sens: 'Client (411)',
-          compte: t.compteClient || '411000',
+          compte: t.compteClient || '411',
           nonEchu: sum.agingClient.nonEchu,
           j0_30: sum.agingClient.bucket0_30,
           j31_60: sum.agingClient.bucket31_60,
@@ -366,7 +367,7 @@ export function VentesAchatsTvaModule() {
         rows.push({
           tiers: t,
           sens: 'Fournisseur (401)',
-          compte: t.compteFournisseur || '401000',
+          compte: t.compteFournisseur || '401',
           nonEchu: sum.agingFournisseur.nonEchu,
           j0_30: sum.agingFournisseur.bucket0_30,
           j31_60: sum.agingFournisseur.bucket31_60,
@@ -1177,9 +1178,9 @@ export function VentesAchatsTvaModule() {
         <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#e6590b] dark:text-[#ff8547]" />
         <div>
           <span className="font-semibold">Hypothèses fiscales & comptables (à faire valider par votre expert-comptable) :</span>{' '}
-          TVA standard 18 % (Congo), TVA facturée sur <span className="font-mono">443100</span> (biens) / <span className="font-mono">443200</span> (services), TVA récupérable sur{' '}
-          <span className="font-mono">445200</span>, liquidation mensuelle sur <span className="font-mono">444100</span>, retenues à la source calculées sur base HT en{' '}
-          <span className="font-mono">447800</span>. Toute facture validée est immuable (correction par Avoir uniquement).
+          TVA standard 18 % (Congo), TVA facturée sur <span className="font-mono">4431</span> (biens) / <span className="font-mono">4432</span> (services), TVA récupérable sur{' '}
+          <span className="font-mono">4452</span>, liquidation mensuelle sur <span className="font-mono">4441</span>, retenues à la source calculées sur base HT en{' '}
+          <span className="font-mono">447</span>. Toute facture validée est immuable (correction par Avoir uniquement).
         </div>
       </div>
 
@@ -1468,12 +1469,12 @@ export function VentesAchatsTvaModule() {
                     {(tvaSummary.tvaCollectee4431 !== 0 || tvaSummary.tvaCollectee4432 !== 0) && (
                       <>
                         <tr className="text-xs text-slate-600 dark:text-slate-300">
-                          <td className="px-4 py-2 pl-8">↳ Dont TVA collectée sur biens (compte 443100)</td>
+                          <td className="px-4 py-2 pl-8">↳ Dont TVA collectée sur biens (compte 4431)</td>
                           <td className="px-4 py-2 text-right text-slate-400">—</td>
                           <td className="px-4 py-2 text-right tabular-nums">{formatFCFA(tvaSummary.tvaCollectee4431)}</td>
                         </tr>
                         <tr className="text-xs text-slate-600 dark:text-slate-300">
-                          <td className="px-4 py-2 pl-8">↳ Dont TVA collectée sur services (compte 443200)</td>
+                          <td className="px-4 py-2 pl-8">↳ Dont TVA collectée sur services (compte 4432)</td>
                           <td className="px-4 py-2 text-right text-slate-400">—</td>
                           <td className="px-4 py-2 text-right tabular-nums">{formatFCFA(tvaSummary.tvaCollectee4432)}</td>
                         </tr>
@@ -1513,12 +1514,12 @@ export function VentesAchatsTvaModule() {
                       </td>
                     </tr>
                     <tr>
-                      <td className="px-4 py-3">Retenues à la source subies sur ventes (compte 447800)</td>
+                      <td className="px-4 py-3">Retenues à la source subies sur ventes (compte 447)</td>
                       <td className="px-4 py-3 text-right text-slate-400">—</td>
                       <td className="px-4 py-3 text-right tabular-nums">{formatFCFA(tvaSummary.retenuesSubiesVentes)}</td>
                     </tr>
                     <tr>
-                      <td className="px-4 py-3">Retenues à la source effectuées sur fournisseurs (à reverser — 447800)</td>
+                      <td className="px-4 py-3">Retenues à la source effectuées sur fournisseurs (à reverser — 447)</td>
                       <td className="px-4 py-3 text-right text-slate-400">—</td>
                       <td className="px-4 py-3 text-right tabular-nums font-semibold">{formatFCFA(tvaSummary.retenuesEffectueesAchats)}</td>
                     </tr>
@@ -2021,18 +2022,17 @@ export function VentesAchatsTvaModule() {
                         </select>
                       </div>
                       <div>
-                        <select
+                        <CompteAutocompleteInput
                           value={row.compteImputation}
-                          onChange={(e) => updateFormLigne(row.key, { compteImputation: e.target.value })}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                        >
-                          <option value="">— Compte d’imputation SYSCOHADA * —</option>
-                          {imputationOptionsForForm.map((opt) => (
-                            <option key={opt.numero} value={opt.numero}>
-                              {opt.numero} — {opt.intitule}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(nextVal) => updateFormLigne(row.key, { compteImputation: nextVal })}
+                          options={imputationOptionsForForm.map((opt) => ({
+                            numero: opt.numero,
+                            intitule: opt.intitule,
+                          }))}
+                          placeholder="Compte d’imputation (ex. 706, 601)..."
+                          ariaLabel="Compte d’imputation SYSCOHADA"
+                          inputClassName="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100"
+                        />
                       </div>
                     </div>
                   ))}
@@ -2070,7 +2070,7 @@ export function VentesAchatsTvaModule() {
                     }
                     placeholder={
                       formRetenuePctStr.trim()
-                        ? 'Ex: Retenue prestataire BTP / BNC (447800)'
+                        ? 'Ex: Retenue prestataire BTP / BNC (447)'
                         : 'Observations internes ou mentions sur la pièce'
                     }
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
@@ -2329,10 +2329,10 @@ export function VentesAchatsTvaModule() {
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4">
             <h3 className="text-base font-bold">Liquidation mensuelle TVA — {tvaSummary.moisLabel}</h3>
             <p className="text-xs text-slate-600 dark:text-slate-300">
-              Génère une écriture OD équilibrée soldant la TVA collectée biens (443100 :{' '}
-              {formatFCFA(tvaSummary.tvaCollectee4431)}), la TVA collectée services (443200 :{' '}
-              {formatFCFA(tvaSummary.tvaCollectee4432)}) et la TVA déductible (445200 :{' '}
-              {formatFCFA(tvaSummary.tvaDeductible)}) vers le compte 444100.
+              Génère une écriture OD équilibrée soldant la TVA collectée biens (4431 :{' '}
+              {formatFCFA(tvaSummary.tvaCollectee4431)}), la TVA collectée services (4432 :{' '}
+              {formatFCFA(tvaSummary.tvaCollectee4432)}) et la TVA déductible (4452 :{' '}
+              {formatFCFA(tvaSummary.tvaDeductible)}) vers le compte 4441.
             </p>
             <div>
               <label className="block text-xs font-medium mb-1">Date de l’écriture OD</label>

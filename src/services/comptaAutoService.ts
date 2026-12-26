@@ -17,6 +17,8 @@ import {
   COMPTES_IMPUTATION_ACHAT,
   COMPTES_IMPUTATION_VENTE,
   DEFAULT_JOURNAUX_SYSCOHADA,
+  isFrenchPcgAccountCode,
+  normalizeCompteNumero,
   resolveTresorerieMapping,
   resolveTvaFromTTC,
   SYSCOHADA_DEFAULT_COMPTES,
@@ -111,14 +113,86 @@ export async function ensureComptaAutoContext(
   ]);
 
   const exercices = exSnap.docs.map((d) => d.data() as ExerciceComptable);
-  const comptes = cptSnap.docs.map((d) => d.data() as CompteComptable);
-  const journaux = jrnSnap.docs.map((d) => d.data() as JournalComptable);
-  const ecritures = ecrSnap.docs.map((d) => d.data() as EcriturePartieDouble);
+  const rawComptes = cptSnap.docs.map((d) => d.data() as CompteComptable);
+  const rawJournaux = jrnSnap.docs.map((d) => d.data() as JournalComptable);
+  const ecritures = ecrSnap.docs.map((d) => {
+    const e = d.data() as EcriturePartieDouble;
+    return {
+      ...e,
+      lignes: (e.lignes || []).map((l) => ({
+        ...l,
+        compteNumero: normalizeCompteNumero(l.compteNumero),
+      })),
+    };
+  });
+
+  const ops: Array<(batch: WriteBatch) => void> = [];
+  const now = serverTimestamp();
+
+  // Collecte des comptes déjà mouvementés afin de préserver l'intégrité des écritures historiques
+  const usedCompteNums = new Set<string>();
+  ecritures.forEach((e) =>
+    (e.lignes || []).forEach((l) => usedCompteNums.add(normalizeCompteNumero(l.compteNumero)))
+  );
+
+  // Normalisation non destructive des anciens codes finissant par 00 et suppression des codes PCG français non utilisés
+  const comptes: CompteComptable[] = [];
+  for (const c of rawComptes) {
+    const norm = normalizeCompteNumero(c.numero);
+    if (isFrenchPcgAccountCode(norm) && !usedCompteNums.has(norm) && !usedCompteNums.has(c.numero)) {
+      if (!c.estSysteme) {
+        ops.push((batch) => {
+          batch.delete(doc(db, 'entreprises', entrepriseId, 'comptes_comptables', c.id));
+        });
+        continue;
+      }
+      if (c.statut !== 'Inactif') {
+        ops.push((batch) => {
+          batch.update(doc(db, 'entreprises', entrepriseId, 'comptes_comptables', c.id), {
+            statut: 'Inactif',
+            modifieParUid: actor.uid,
+            modifieParNom: actor.nom,
+            updatedAt: now,
+          });
+        });
+        comptes.push({ ...c, numero: norm, statut: 'Inactif' });
+        continue;
+      }
+    }
+    if (norm !== c.numero) {
+      ops.push((batch) => {
+        batch.update(doc(db, 'entreprises', entrepriseId, 'comptes_comptables', c.id), {
+          numero: norm,
+          modifieParUid: actor.uid,
+          modifieParNom: actor.nom,
+          updatedAt: now,
+        });
+      });
+      comptes.push({ ...c, numero: norm });
+    } else {
+      comptes.push(c);
+    }
+  }
+
+  const journaux: JournalComptable[] = rawJournaux.map((j) => {
+    const rawCp = j.compteContrepartie || '';
+    const normCp = rawCp ? normalizeCompteNumero(rawCp) : '';
+    if (rawCp && normCp !== rawCp) {
+      ops.push((batch) => {
+        batch.update(doc(db, 'entreprises', entrepriseId, 'journaux', j.id), {
+          compteContrepartie: normCp,
+          modifieParUid: actor.uid,
+          modifieParNom: actor.nom,
+          updatedAt: now,
+        });
+      });
+      return { ...j, compteContrepartie: normCp };
+    }
+    return j;
+  });
 
   const existingCompteNums = new Set(comptes.map((c) => c.numero));
   const existingJrnCodes = new Set(journaux.map((j) => j.code));
-  const ops: Array<(batch: WriteBatch) => void> = [];
-  const now = serverTimestamp();
 
   // Bootstrap minimal uniquement si l'infrastructure SYSCOHADA n'est pas encore initialisée
   if (exercices.length === 0) {
@@ -441,7 +515,7 @@ export function buildFactureDoubleEntryInput(params: {
 
   if (sens === 'Client') {
     const compteTiers =
-      tiers.compteClient && comptesMap.has(tiers.compteClient) ? tiers.compteClient : '411000';
+      tiers.compteClient && comptesMap.has(tiers.compteClient) ? tiers.compteClient : '411';
     const intituleTiers = comptesMap.get(compteTiers)?.intitule || `Client — ${tiers.nom}`;
     const defaultVente = COMPTES_IMPUTATION_VENTE[0];
     const compteProd =
@@ -451,7 +525,7 @@ export function buildFactureDoubleEntryInput(params: {
     const prodInfo = COMPTES_IMPUTATION_VENTE.find((c) => c.numero === compteProd);
     const intituleProd =
       comptesMap.get(compteProd)?.intitule || prodInfo?.intitule || defaultVente.intitule;
-    const tvaCompte = prodInfo?.tvaCompte || '443200';
+    const tvaCompte = prodInfo?.tvaCompte || '4432';
     const intituleTva =
       comptesMap.get(tvaCompte)?.intitule || 'État, TVA facturée sur prestations de services';
 
@@ -507,7 +581,7 @@ export function buildFactureDoubleEntryInput(params: {
   const compteTiers =
     tiers.compteFournisseur && comptesMap.has(tiers.compteFournisseur)
       ? tiers.compteFournisseur
-      : '401000';
+      : '401';
   const intituleTiers = comptesMap.get(compteTiers)?.intitule || `Fournisseur — ${tiers.nom}`;
   const defaultAchat = COMPTES_IMPUTATION_ACHAT[0];
   const compteCharge =
@@ -517,7 +591,7 @@ export function buildFactureDoubleEntryInput(params: {
   const achatInfo = COMPTES_IMPUTATION_ACHAT.find((c) => c.numero === compteCharge);
   const intituleCharge =
     comptesMap.get(compteCharge)?.intitule || achatInfo?.intitule || defaultAchat.intitule;
-  const tvaCompte = achatInfo?.tvaCompte || '445200';
+  const tvaCompte = achatInfo?.tvaCompte || '4452';
   const intituleTva = comptesMap.get(tvaCompte)?.intitule || 'État, TVA récupérable sur achats';
 
   const lignes: LigneEcriturePartieDouble[] = [
@@ -598,13 +672,13 @@ export function buildCaisseOrPaiementDoubleEntryInput(params: {
 
   if (tiers) {
     if (type === 'Entrée') {
-      cpNum = tiers.compteClient && comptesMap.has(tiers.compteClient) ? tiers.compteClient : '411000';
+      cpNum = tiers.compteClient && comptesMap.has(tiers.compteClient) ? tiers.compteClient : '411';
       cpIntitule = comptesMap.get(cpNum)?.intitule || `Client — ${tiers.nom}`;
     } else {
       cpNum =
         tiers.compteFournisseur && comptesMap.has(tiers.compteFournisseur)
           ? tiers.compteFournisseur
-          : '401000';
+          : '401';
       cpIntitule = comptesMap.get(cpNum)?.intitule || `Fournisseur — ${tiers.nom}`;
     }
   } else if (params.compteContrepartie && comptesMap.has(params.compteContrepartie)) {
@@ -612,8 +686,8 @@ export function buildCaisseOrPaiementDoubleEntryInput(params: {
     cpIntitule = comptesMap.get(cpNum)!.intitule;
   } else {
     const mapped = CAISSE_CATEGORIE_COMPTES[categorie];
-    const fallbackNum = mapped?.numero || (type === 'Entrée' ? '758000' : '658000');
-    cpNum = comptesMap.has(fallbackNum) ? fallbackNum : type === 'Entrée' ? '758000' : '658000';
+    const fallbackNum = mapped?.numero || (type === 'Entrée' ? '707' : '605');
+    cpNum = comptesMap.has(fallbackNum) ? fallbackNum : type === 'Entrée' ? '707' : '605';
     cpIntitule = comptesMap.get(cpNum)?.intitule || mapped?.intitule || 'Compte de gestion courante';
   }
 
@@ -629,10 +703,10 @@ export function buildCaisseOrPaiementDoubleEntryInput(params: {
   if (type === 'Entrée') {
     if (tvaInfo.montantTVA > 0 && cpNum.startsWith('7')) {
       const prodInfo = COMPTES_IMPUTATION_VENTE.find((c) => c.numero === cpNum);
-      const tvaCompte = prodInfo?.tvaCompte || (cpNum.startsWith('706') ? '443200' : '443100');
+      const tvaCompte = prodInfo?.tvaCompte || (cpNum.startsWith('706') ? '4432' : '4431');
       const tvaIntitule =
         comptesMap.get(tvaCompte)?.intitule ||
-        (tvaCompte === '443200'
+        (tvaCompte === '4432'
           ? 'État, TVA facturée sur prestations de services'
           : 'État, TVA facturée sur ventes de biens (18 %)');
       lignes = [
@@ -693,7 +767,7 @@ export function buildCaisseOrPaiementDoubleEntryInput(params: {
     }
   } else if (tvaInfo.montantTVA > 0 && cpNum.startsWith('6')) {
     const achatInfo = COMPTES_IMPUTATION_ACHAT.find((c) => c.numero === cpNum);
-    const tvaCompte = achatInfo?.tvaCompte || '445200';
+    const tvaCompte = achatInfo?.tvaCompte || '4452';
     const tvaIntitule = comptesMap.get(tvaCompte)?.intitule || 'État, TVA récupérable sur achats';
     lignes = [
       {
@@ -779,8 +853,8 @@ export function buildPaieValidationLignes(
   const lignesPaie: LigneEcriturePartieDouble[] = [
     {
       ordre: 1,
-      compteNumero: '661100',
-      compteIntitule: label('661100', 'Appointements, salaires et commissions'),
+      compteNumero: '661',
+      compteIntitule: label('661', 'Rémunérations directes versées au personnel national'),
       tiersId: '',
       tiersNom: '',
       libelle: `Salaires bruts ${moisLabel} (${bulletins.length} salarié(s))`,
@@ -791,8 +865,8 @@ export function buildPaieValidationLignes(
   if (totalCnssEmp > 0) {
     lignesPaie.push({
       ordre: lignesPaie.length + 1,
-      compteNumero: '664100',
-      compteIntitule: label('664100', 'Charges sociales patronales (CNSS employeur)'),
+      compteNumero: '664',
+      compteIntitule: label('664', 'Charges sociales'),
       tiersId: '',
       tiersNom: '',
       libelle: `Cotisations patronales CNSS — ${moisLabel}`,
@@ -803,8 +877,8 @@ export function buildPaieValidationLignes(
   if (totalNet > 0) {
     lignesPaie.push({
       ordre: lignesPaie.length + 1,
-      compteNumero: '421000',
-      compteIntitule: label('421000', 'Personnel, rémunérations dues (421)'),
+      compteNumero: '422',
+      compteIntitule: label('422', 'Personnel, rémunérations dues'),
       tiersId: '',
       tiersNom: 'Personnel salarié',
       libelle: `Salaires nets à payer — ${moisLabel}`,
@@ -816,8 +890,8 @@ export function buildPaieValidationLignes(
   if (totalCnss > 0) {
     lignesPaie.push({
       ordre: lignesPaie.length + 1,
-      compteNumero: '431000',
-      compteIntitule: label('431000', 'Sécurité sociale (CNSS)'),
+      compteNumero: '431',
+      compteIntitule: label('431', 'Sécurité sociale'),
       tiersId: '',
       tiersNom: 'CNSS Congo',
       libelle: `Cotisations CNSS (salariale + patronale) — ${moisLabel}`,
@@ -828,8 +902,8 @@ export function buildPaieValidationLignes(
   if (totalIts > 0) {
     lignesPaie.push({
       ordre: lignesPaie.length + 1,
-      compteNumero: '447200',
-      compteIntitule: label('447200', 'État, impôts sur salaires (ITS / IRPP retenu)'),
+      compteNumero: '447',
+      compteIntitule: label('447', 'État, impôts retenus à la source'),
       tiersId: '',
       tiersNom: 'Administration fiscale',
       libelle: `ITS retenu à la source — ${moisLabel}`,
@@ -840,8 +914,8 @@ export function buildPaieValidationLignes(
   if (totalAutresRetenues > 0) {
     lignesPaie.push({
       ordre: lignesPaie.length + 1,
-      compteNumero: '421100',
-      compteIntitule: label('421100', 'Personnel, avances et acomptes'),
+      compteNumero: '421',
+      compteIntitule: label('421', 'Personnel, avances et acomptes'),
       tiersId: '',
       tiersNom: 'Personnel salarié',
       libelle: `Autres retenues sur salaires — ${moisLabel}`,
@@ -875,8 +949,8 @@ export function buildPaiePaiementLignes(params: {
     lignes: [
       {
         ordre: 1,
-        compteNumero: '421000',
-        compteIntitule: label('421000', 'Personnel, rémunérations dues (421)'),
+        compteNumero: '422',
+        compteIntitule: label('422', 'Personnel, rémunérations dues'),
         tiersId: '',
         tiersNom: 'Personnel salarié',
         libelle: `Règlement nets à payer — ${moisLabel}`,
@@ -995,8 +1069,8 @@ export function appendPaiePaiementEntryToBatch(params: {
     if (totalCnss > 0) {
       lignesChg.push({
         ordre: 1,
-        compteNumero: '431000',
-        compteIntitule: label('431000', 'Sécurité sociale (CNSS)'),
+        compteNumero: '431',
+        compteIntitule: label('431', 'Sécurité sociale'),
         tiersId: '',
         tiersNom: 'CNSS Congo',
         libelle: `Versement CNSS — ${moisLabel}`,
@@ -1007,8 +1081,8 @@ export function appendPaiePaiementEntryToBatch(params: {
     if (totalIts > 0) {
       lignesChg.push({
         ordre: lignesChg.length + 1,
-        compteNumero: '447200',
-        compteIntitule: label('447200', 'État, impôts sur salaires (ITS / IRPP retenu)'),
+        compteNumero: '447',
+        compteIntitule: label('447', 'État, impôts retenus à la source'),
         tiersId: '',
         tiersNom: 'Administration fiscale',
         libelle: `Reversement ITS — ${moisLabel}`,

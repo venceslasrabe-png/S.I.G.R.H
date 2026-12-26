@@ -44,6 +44,7 @@ import {
   TiersFinancialSummary,
   validateEmailTiers,
 } from '../lib/syscohadaUtils';
+import { CompteAutocompleteInput } from './CompteAutocompleteInput';
 import {
   BalanceAgeeExportRow,
   exportBalanceAgeeExcel,
@@ -1980,17 +1981,17 @@ export function TiersModule() {
                   <label className="block text-xs font-medium">
                     Compte SYSCOHADA ({fSens === 'Client' ? 'Produit 70x' : 'Charge 60x-65x'})
                   </label>
-                  <select
+                  <CompteAutocompleteInput
                     value={fCompteImputation}
-                    onChange={(e) => setFCompteImputation(e.target.value)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                  >
-                    {(fSens === 'Client' ? COMPTES_IMPUTATION_VENTE : COMPTES_IMPUTATION_ACHAT).map((c) => (
-                      <option key={c.numero} value={c.numero}>
-                        {c.numero} — {c.intitule}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(nextVal) => setFCompteImputation(nextVal)}
+                    options={(fSens === 'Client' ? COMPTES_IMPUTATION_VENTE : COMPTES_IMPUTATION_ACHAT).map((c) => ({
+                      numero: c.numero,
+                      intitule: c.intitule,
+                    }))}
+                    placeholder={fSens === 'Client' ? 'Ex. 706 ou libellé...' : 'Ex. 601 ou libellé...'}
+                    ariaLabel="Compte d’imputation facture SYSCOHADA"
+                    inputClassName="min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100"
+                  />
                 </div>
                 <div className="space-y-1">
                   <label className="block text-xs font-medium">TVA applicable</label>

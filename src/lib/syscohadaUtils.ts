@@ -9,6 +9,7 @@ import {
   TypeEcriture,
   TypeTiers,
 } from '../types';
+import { normalizeCompteNumero } from './syscohadaPlanComptable';
 
 export const TIERS_PLACEHOLDERS = {
   nom: 'Ex. Société Congolaise de Distribution SARL',
@@ -151,8 +152,12 @@ export function normalizeTiersEntity(raw: Tiers, indexFallback = 0): Tiers {
     rccm: raw.rccm || '',
     ifu: raw.ifu || '',
     conditionsPaiement: conditions,
-    compteClient: raw.compteClient || (needsClient ? `411${seq}` : ''),
-    compteFournisseur: raw.compteFournisseur || (needsFourn ? `401${seq}` : ''),
+    compteClient: raw.compteClient
+      ? normalizeCompteNumero(raw.compteClient)
+      : (needsClient ? `411${seq}` : ''),
+    compteFournisseur: raw.compteFournisseur
+      ? normalizeCompteNumero(raw.compteFournisseur)
+      : (needsFourn ? `401${seq}` : ''),
     statut,
     notes: raw.notes || '',
   };

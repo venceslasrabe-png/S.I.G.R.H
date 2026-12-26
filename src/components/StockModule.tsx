@@ -63,6 +63,7 @@ import {
   validerMouvementStock,
   valoriserMouvementStock,
 } from '../services/stockService';
+import { CompteAutocompleteInput } from './CompteAutocompleteInput';
 import {
   ArticleStock,
   DemandePrixAchat,
@@ -2285,17 +2286,18 @@ export function StockModule() {
               </div>
               <div className="space-y-1">
                 <label className="block text-xs font-medium">Compte de stock SYSCOHADA</label>
-                <select
+                <CompteAutocompleteInput
                   value={aCompteStock}
-                  onChange={(e) => setACompteStock(e.target.value)}
-                  className={`w-full min-h-[42px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm ${BRAND_COLORS.inputFocus}`}
-                >
-                  {COMPTES_STOCK_SYSCOHADA.map((cs) => (
-                    <option key={cs.numero} value={cs.numero}>
-                      {cs.intitule}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(nextVal) => setACompteStock(nextVal)}
+                  options={COMPTES_STOCK_SYSCOHADA.map((cs) => ({
+                    numero: cs.numero,
+                    intitule: cs.intitule,
+                  }))}
+                  placeholder="Ex. 311 ou libellé..."
+                  ariaLabel="Compte de stock SYSCOHADA"
+                  catalogClasses={[3]}
+                  inputClassName={`min-h-[42px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-slate-100 ${BRAND_COLORS.inputFocus}`}
+                />
               </div>
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <button
